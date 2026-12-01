@@ -426,13 +426,18 @@
   }
   const mealIdx = (d, slot, si) => (d.meals && d.meals[slot.key] != null ? d.meals[slot.key] : (cur * 3 + si) % slot.opts.length) % slot.opts.length;
   function proteinEaten(d) { return FOOD.reduce((a, slot, si) => a + (d.ate && d.ate[slot.key] ? slot.opts[mealIdx(d, slot, si)].p : 0), 0); }
+  const openRec = {};
+  function recipeHTML(name) {
+    const r = (window.RECIPES || {})[name]; if (!r) return "";
+    return `<div class="recipe"><div class="rtime">${IC.clock.replace("<svg", '<svg width="15" height="15"')}${esc(r.t)}</div><div class="rcols"><div><b>You need</b><ul>${r.i.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div><div><b>Steps</b><ol>${r.s.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div></div></div>`;
+  }
   function fuelCard(d) {
     const tgt = proteinTarget(), got = proteinEaten(d), hr = new Date().getHours(), isToday = cur === todayN();
     const nowKey = !isToday ? null : hr < 11 ? "breakfast" : hr < 16 ? "lunch" : hr < 20 ? "pre" : hr < 23 ? "dinner" : "bed";
     let h = `<div class="card fuel"><div class="ex"><h3>Fuel</h3><span class="tgt">${got} / ${tgt} g protein</span></div><div class="pbar"><i style="width:${Math.min(100, Math.round(got / tgt * 100))}%"></i></div><p class="note" style="margin:8px 0 4px">Built around training at 8 pm. Tap <b>Ate it</b> to count the protein; hit your target and the Protein habit ticks itself.</p>`;
     FOOD.forEach((slot, si) => {
       const i = mealIdx(d, slot, si), o = slot.opts[i], ate = !!(d.ate && d.ate[slot.key]);
-      h += `<div class="meal${ate ? " ate" : ""}${nowKey === slot.key ? " now" : ""}"><div class="mtop"><span class="mslot">${slot.label}${nowKey === slot.key ? ' <em>Now</em>' : ""}</span><span class="mtime">${slot.time}</span></div><div class="mname">${esc(o.n)}</div><div class="mfoot"><span class="mp">${o.p} g protein</span><span class="mtag">${o.c === "IN" ? "Indian" : "American"}${o.v ? " · veg" : ""}</span><span class="mbtns"><button class="mb" data-mswap="${slot.key}" aria-label="Swap ${slot.label}">Swap</button><button class="mb${ate ? " on" : ""}" data-mate="${slot.key}" aria-pressed="${ate}">${ate ? "✓ Ate it" : "Ate it"}</button></span></div></div>`;
+      h += `<div class="meal${ate ? " ate" : ""}${nowKey === slot.key ? " now" : ""}"><div class="mtop"><span class="mslot">${slot.label}${nowKey === slot.key ? ' <em>Now</em>' : ""}</span><span class="mtime">${slot.time}</span></div><div class="mname">${esc(o.n)}</div><div class="mfoot"><span class="mp">${o.p} g protein</span><span class="mtag">${o.c === "IN" ? "Indian" : "American"}${o.v ? " · veg" : ""}</span><span class="mbtns"><button class="mb" data-mrec="${slot.key}" aria-expanded="${!!openRec[slot.key]}">${openRec[slot.key] ? "Hide" : "Recipe"}</button><button class="mb" data-mswap="${slot.key}" aria-label="Swap ${slot.label}">Swap</button><button class="mb${ate ? " on" : ""}" data-mate="${slot.key}" aria-pressed="${ate}">${ate ? "✓ Ate it" : "Ate it"}</button></span></div>${openRec[slot.key] ? recipeHTML(o.n) : ""}</div>`;
     });
     return h + `<p class="note">Protein amounts are estimates. Fill half your plate with vegetables, keep rice or roti to one portion, and drink water through the day.</p></div>`;
   }
@@ -690,6 +695,7 @@
       if (!d.ex[k] && k !== "__cardio") { /* unticking keeps typed sets; only manual flag cleared */ }
       syncDone(cur); markDirty("day", cur); render();
     }
+    else if (b.dataset.mrec) { openRec[b.dataset.mrec] = !openRec[b.dataset.mrec]; render(); }
     else if (b.dataset.mswap) {
       const d = D().data, si = FOOD.findIndex((f) => f.key === b.dataset.mswap), slot = FOOD[si];
       d.meals = d.meals || {}; d.meals[slot.key] = (mealIdx(d, slot, si) + 1) % slot.opts.length; markDirty("day", cur); render();

@@ -38,6 +38,10 @@
       render();
     }
   });
+  // Block pinch and double-tap zoom on iOS, which ignores user-scalable=no.
+  ["gesturestart", "gesturechange", "gestureend"].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+  let lastTouch = 0;
+  document.addEventListener("touchend", (e) => { const now = Date.now(); if (now - lastTouch < 300 && !e.target.closest("input,textarea,select")) e.preventDefault(); lastTouch = now; }, { passive: false });
   window.renderInstall = render;
   document.addEventListener("DOMContentLoaded", render);
 })();
