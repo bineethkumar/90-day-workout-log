@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111312" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="description" content="Log your 90-day workout plan with friends and compete on the leaderboard.">
+<title>90-Day Workout Log</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="auth" hidden>
+  <div class="wrap authwrap">
+    <h1>90-Day Workout Log</h1>
+    <p class="sub">Train for 90 days with your friends. Log every set, earn points, climb the board.</p>
+    <div class="plates" aria-hidden="true"><i style="--c:var(--p1)"></i><i style="--c:var(--p2)"></i><i style="--c:var(--p3)"></i><i style="--c:var(--red)"></i></div>
+    <div class="card">
+      <div class="seg" role="tablist">
+        <button data-mode="in" aria-selected="true">Log in</button>
+        <button data-mode="up" aria-selected="false">Sign up</button>
+      </div>
+      <form id="authform" novalidate>
+        <div id="namefield" hidden>
+          <label class="f" for="aname">Your name (shown on the leaderboard)</label>
+          <input id="aname" maxlength="30" autocomplete="nickname">
+        </div>
+        <label class="f" for="aemail">Email</label>
+        <input id="aemail" type="email" autocomplete="email" required>
+        <label class="f" for="apass">Password</label>
+        <input id="apass" type="password" autocomplete="current-password" minlength="6" required>
+        <button class="donebtn" id="authbtn" type="submit">Log in</button>
+        <p class="msg" id="authmsg" role="status"></p>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <div class="wrap top">
+    <div class="toprow">
+      <div><h1>90-Day Workout Log</h1><div class="sub" id="sub"></div></div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="board" id="board" aria-label="90-day progress board"></div>
+    <div class="legend"><span><i style="background:var(--p1)"></i>Rebuild 1–30</span><span><i style="background:var(--p2)"></i>Build 31–60</span><span><i style="background:var(--p3)"></i>Push 61–90</span><span>Dashed: rest day</span></div>
+  </div>
+  <nav class="tabs"><div class="wrap" role="tablist">
+    <button class="tab" role="tab" data-tab="log" aria-selected="true">Log</button>
+    <button class="tab" role="tab" data-tab="board" aria-selected="false">Board</button>
+    <button class="tab" role="tab" data-tab="how" aria-selected="false">Exercises</button>
+    <button class="tab" role="tab" data-tab="me" aria-selected="false">Me</button>
+  </div></nav>
+  <main class="wrap" id="main"></main>
+  <div id="timer" class="timer" hidden role="timer" aria-live="off"></div>
+</div>
+
+<div id="setup" hidden class="wrap" style="padding-block:40px">
+  <h1>Almost ready</h1>
+  <p>Add your Supabase project URL and anon key to <code>config.js</code>, then reload.</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="plan.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

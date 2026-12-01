@@ -1,0 +1,520 @@
+// 90-Day Workout Log app: auth, autosaving log, check-ins, leaderboard.
+(function () {
+  const { PH, PC, BW, HAB, EX, plan, figs, howTo } = window.PLAN;
+  const cfg = window.APP_CONFIG || {};
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (d, o) => d.toLocaleDateString("en-US", o || { weekday: "short", month: "short", day: "numeric" });
+  const parseDate = (s) => { const [y, m, d] = String(s).split("-").map(Number); return new Date(y, m - 1, d); };
+  const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+  if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || !window.supabase) { $("setup").hidden = false; return; }
+  const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+
+  // ---------- state ----------
+  let me = null;            // auth user
+  let prof = null;          // profiles row
+  let days = {};            // day -> {data, done}
+  let weeks = {};           // week -> {weight, waist}
+  let cur = 1, tab = "log", openHow = {}, lbMode = "week", lbRows = null, lbErr = "";
+  let saveState = "saved";  // saved | saving | offline | error
+
+  const start = () => parseDate(prof.start_date);
+  const todayN = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return Math.min(90, Math.max(1, Math.round((t - start()) / 864e5) + 1)); };
+  const P = (n) => plan(n, start());
+  const TOTAL = Array.from({ length: 90 }, (_, i) => i + 1).filter((n) => n % 7 !== 0).length;
+
+  // ---------- autosave ----------
+  // Every edit goes into a local "dirty" queue (also kept in localStorage so a
+  // reload or lost signal never drops it), then is upserted after a short pause.
+  const dirty = { days: new Set(), weeks: new Set(), profile: false };
+  let timer = null, flushing = false, retryTimer = null;
+  const LKEY = () => "wl90-pending-" + me.id;
+
+  function persistLocal() {
+    try {
+      const pend = { days: {}, weeks: {}, profile: dirty.profile ? prof : null };
+      dirty.days.forEach((n) => pend.days[n] = days[n]);
+      dirty.weeks.forEach((w) => pend.weeks[w] = weeks[w]);
+      localStorage.setItem(LKEY(), JSON.stringify(pend));
+    } catch (e) {}
+  }
+  function markDirty(kind, key) {
+    if (kind === "day") dirty.days.add(key);
+    else if (kind === "week") dirty.weeks.add(key);
+    else dirty.profile = true;
+    persistLocal();
+    setSave("saving");
+    clearTimeout(timer);
+    timer = setTimeout(flush, 600);
+  }
+  async function flush() {
+    clearTimeout(timer);
+    if (flushing) { timer = setTimeout(flush, 300); return; }
+    if (!dirty.days.size && !dirty.weeks.size && !dirty.profile) { setSave("saved"); return; }
+    flushing = true;
+    const dayKeys = [...dirty.days], weekKeys = [...dirty.weeks], doProfile = dirty.profile;
+    dirty.days.clear(); dirty.weeks.clear(); dirty.profile = false;
+    try {
+      if (doProfile) {
+        const { error } = await sb.from("profiles").update({ display_name: prof.display_name, unit: prof.unit, share_weight: prof.share_weight, start_date: prof.start_date }).eq("id", me.id);
+        if (error) throw error;
+      }
+      if (dayKeys.length) {
+        const rows = dayKeys.map((n) => ({ user_id: me.id, day: n, data: days[n].data || {}, done: !!days[n].done }));
+        const { data, error } = await sb.from("day_logs").upsert(rows).select("day,points");
+        if (error) throw error;
+        (data || []).forEach((r) => { if (days[r.day]) days[r.day].points = r.points; });
+      }
+      if (weekKeys.length) {
+        const rows = weekKeys.map((w) => ({ user_id: me.id, week: w, weight: num(weeks[w].weight), waist: num(weeks[w].waist) }));
+        const { error } = await sb.from("checkins").upsert(rows);
+        if (error) throw error;
+      }
+      flushing = false;
+      persistLocal();
+      if (dirty.days.size || dirty.weeks.size || dirty.profile) { timer = setTimeout(flush, 300); }
+      else { setSave("saved"); lbRows = null; renderTop(); }
+    } catch (e) {
+      // Put everything back and try again shortly.
+      dayKeys.forEach((n) => dirty.days.add(n)); weekKeys.forEach((w) => dirty.weeks.add(w)); if (doProfile) dirty.profile = true;
+      flushing = false;
+      persistLocal();
+      setSave(navigator.onLine === false ? "offline" : "error");
+      clearTimeout(retryTimer); retryTimer = setTimeout(flush, 5000);
+    }
+  }
+  const num = (v) => { const x = parseFloat(v); return isNaN(x) ? null : x; };
+  function setSave(s) {
+    saveState = s;
+    const el = $("savestate"); if (!el) return;
+    const t = { saved: "✓ Saved", saving: "Saving…", offline: "Offline · will save when you're back", error: "Couldn't save · retrying" }[s];
+    el.textContent = t; el.dataset.s = s;
+  }
+  window.addEventListener("online", flush);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
+  window.addEventListener("pagehide", flush);
+  window.addEventListener("beforeunload", (e) => { if (dirty.days.size || dirty.weeks.size || dirty.profile) { flush(); e.preventDefault(); e.returnValue = ""; } });
+
+  // ---------- progress for a day ----------
+  function items(n) {
+    const p = P(n), d = (days[n] && days[n].data) || {}, out = [];
+    (p.lifts || []).forEach((l) => {
+      const s = (d.sets && d.sets[l.e]) || [];
+      const filled = Array.from({ length: l.n }, (_, j) => s[j] && String(s[j].r || "").trim() !== "").filter(Boolean).length;
+      out.push({ key: l.e, label: l.e, done: !!(d.ex && d.ex[l.e]) || filled >= l.n, filled, of: l.n });
+    });
+    if (p.cardio) out.push({ key: "__cardio", label: p.kind === "strength" ? "Finisher" : "Cardio", done: !!(d.ex && d.ex.__cardio) || !!(d.cardio && String(d.cardio.min || "").trim()) });
+    return out;
+  }
+  function syncDone(n) {
+    // A day is done when every exercise and the cardio are ticked.
+    const it = items(n); if (!it.length) return false;
+    const all = it.every((i) => i.done), d = days[n];
+    if (all && !d.done) { d.done = true; d.justDone = true; return true; }
+    if (!all && d.done && !d.manual) { d.done = false; return true; }
+    return false;
+  }
+
+  // ---------- auth ----------
+  let mode = "in";
+  document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
+    mode = b.dataset.mode;
+    document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-selected", x === b));
+    $("namefield").hidden = mode !== "up";
+    $("authbtn").textContent = mode === "up" ? "Create account" : "Log in";
+    $("apass").autocomplete = mode === "up" ? "new-password" : "current-password";
+    msg("");
+  }));
+  function msg(t, err) { const m = $("authmsg"); m.textContent = t; m.className = "msg" + (err ? " err" : ""); }
+  $("authform").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = $("aemail").value.trim(), pass = $("apass").value, name = $("aname").value.trim();
+    if (mode === "up" && !name) return msg("Add your name for the leaderboard.", true);
+    if (!email || pass.length < 6) return msg("Enter your email and a password of at least 6 characters.", true);
+    $("authbtn").disabled = true; msg(mode === "up" ? "Creating your account…" : "Logging in…");
+    try {
+      if (mode === "up") {
+        const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { display_name: name }, emailRedirectTo: location.origin } });
+        if (error) throw error;
+        if (!data.session) msg("Check your email to confirm your account, then log in here.");
+      } else {
+        const { error } = await sb.auth.signInWithPassword({ email, password: pass });
+        if (error) throw error;
+      }
+    } catch (err) { msg(err.message || "Something went wrong. Try again.", true); }
+    $("authbtn").disabled = false;
+  });
+
+  sb.auth.onAuthStateChange((_ev, session) => {
+    const u = session && session.user;
+    if (u && (!me || me.id !== u.id)) { me = u; boot(); }
+    if (!u && me) { me = null; showAuth(); }
+  });
+  sb.auth.getSession().then(({ data }) => { if (!data.session) showAuth(); });
+
+  function showAuth() { $("app").hidden = true; $("auth").hidden = false; }
+
+  async function boot() {
+    $("auth").hidden = true; $("app").hidden = false;
+    $("main").innerHTML = `<p class="sub">Loading your log…</p>`;
+    try {
+      let { data: p, error } = await sb.from("profiles").select("*").eq("id", me.id).maybeSingle();
+      if (error) throw error;
+      if (!p) {
+        const name = (me.user_metadata && me.user_metadata.display_name) || (me.email || "Me").split("@")[0];
+        const r = await sb.from("profiles").insert({ id: me.id, display_name: name.slice(0, 30), start_date: isoDate(new Date()) }).select().single();
+        if (r.error) throw r.error; p = r.data;
+      }
+      prof = Object.assign({ unit: "kg", share_weight: false }, p);
+      const [dl, ck] = await Promise.all([
+        sb.from("day_logs").select("day,data,done,points").eq("user_id", me.id),
+        sb.from("checkins").select("week,weight,waist").eq("user_id", me.id)
+      ]);
+      if (dl.error) throw dl.error; if (ck.error) throw ck.error;
+      days = {}; weeks = {};
+      dl.data.forEach((r) => days[r.day] = { data: r.data || {}, done: r.done, points: r.points, manual: !!(r.data && r.data.manual) });
+      ck.data.forEach((r) => weeks[r.week] = { weight: r.weight ?? "", waist: r.waist ?? "" });
+      // Re-apply anything that was typed but not yet saved last time.
+      try {
+        const pend = JSON.parse(localStorage.getItem(LKEY()) || "null");
+        if (pend) {
+          Object.entries(pend.days || {}).forEach(([n, v]) => { if (v) { days[n] = v; dirty.days.add(+n); } });
+          Object.entries(pend.weeks || {}).forEach(([w, v]) => { if (v) { weeks[w] = v; dirty.weeks.add(+w); } });
+          if (pend.profile) { prof = Object.assign(prof, pend.profile); dirty.profile = true; }
+        }
+      } catch (e) {}
+      cur = todayN();
+      render();
+      if (dirty.days.size || dirty.weeks.size || dirty.profile) flush(); else setSave("saved");
+    } catch (e) {
+      $("main").innerHTML = `<div class="card"><p>Couldn't load your log: ${esc(e.message || e)}</p><button class="ghost" id="retry">Try again</button></div>`;
+      $("retry").onclick = boot;
+    }
+  }
+
+  // ---------- rendering ----------
+  function renderTop() {
+    if (!prof) return;
+    const tn = todayN();
+    let h = "<span></span>"; for (let w = 1; w <= 13; w++) h += `<span class="wk">${w % 2 ? w : ""}</span>`;
+    for (let r = 0; r < 7; r++) {
+      const label = fmt(new Date(start().getFullYear(), start().getMonth(), start().getDate() + r), { weekday: "narrow" });
+      h += `<span class="dl">${label}</span>`;
+      for (let w = 0; w < 13; w++) {
+        const n = w * 7 + r + 1;
+        if (n > 90) { h += "<span></span>"; continue; }
+        const q = P(n), d = days[n], cls = ["cell"];
+        if (q.kind === "rest") cls.push("rest");
+        const it = d ? items(n) : [];
+        if (d && d.done) cls.push("done"); else if (it.some((i) => i.done || i.filled)) cls.push("part");
+        if (n === tn) cls.push("today"); if (n === cur) cls.push("sel");
+        h += `<button class="${cls.join(" ")}" style="--c:${PC[q.phase]}" data-day="${n}" aria-label="Day ${n}, ${fmt(q.date)}, ${q.title}${d && d.done ? ", done" : ""}"></button>`;
+      }
+    }
+    $("board").innerHTML = h;
+    const done = Object.entries(days).filter(([n, d]) => d.done && +n % 7 !== 0).length;
+    const pts = Object.values(days).reduce((a, d) => a + (d.points || 0), 0);
+    $("stats").innerHTML = `<div class="stat"><b>${done}/${TOTAL}</b><span>sessions</span></div><div class="stat"><b>${streak(Object.keys(days).filter((n) => days[n].done).map(Number), tn)}</b><span>streak</span></div><div class="stat"><b>${pts}</b><span>points</span></div>`;
+    $("sub").textContent = `Hi ${prof.display_name} · Day ${tn} of 90 · Phase ${P(tn).phase}: ${PH[P(tn).phase]}`;
+  }
+  function streak(doneDays, tn) {
+    const set = new Set(doneDays); let s = 0;
+    for (let n = tn; n >= 1; n--) { if (n % 7 === 0) continue; if (set.has(n)) s++; else if (n !== tn) break; }
+    return s;
+  }
+
+  function renderLog() {
+    const p = P(cur); days[cur] = days[cur] || { data: {}, done: false };
+    const D = days[cur], d = D.data, it = items(cur), nd = it.filter((i) => i.done).length;
+    const tn = todayN();
+    let h = `<div class="dayhead"><button class="nav" data-go="-1" ${cur <= 1 ? "disabled" : ""} aria-label="Previous day">‹</button><div><div class="dlabel">Day ${cur} · ${fmt(p.date)}${cur === tn ? " · Today" : ""}</div><h2>${p.title}</h2><div style="margin-top:6px"><span class="chip ph${p.phase}">Phase ${p.phase} · ${PH[p.phase]}</span></div></div><button class="nav" data-go="1" ${cur >= 90 ? "disabled" : ""} aria-label="Next day">›</button></div>`;
+    if (p.kind === "rest") return h + `<div class="card"><p style="margin:0">Rest and recover. Light stretching or a short walk is fine. Tomorrow starts a new week.</p></div>`;
+    // Day progress strip: one mark per exercise.
+    h += `<div class="prog card${D.done ? " alldone" : ""}"><div class="ex"><b>${D.done ? "Day complete! +10 points" : `${nd} of ${it.length} done`}</b><span class="tgt">${D.points || 0} pts today</span></div><div class="marks">${it.map((i) => `<span class="mk${i.done ? " on" : ""}" title="${esc(i.label)}"><i>${i.done ? "✓" : ""}</i><small>${esc(short(i.label))}</small></span>`).join("")}</div></div>`;
+    if (p.kind === "strength") h += `<p class="note" style="margin:0 0 12px">Warm up 5–10 min first. Rest 60–90 seconds between sets. Beat last time by one rep or a little weight.</p>`;
+    if (p.kind !== "strength") h += cardioCard(p, d, it);
+    (p.lifts || []).forEach((l) => {
+      const bw = BW.has(l.e), sec = /s$/.test(l.r), sv = (d.sets && d.sets[l.e]) || [], prev = lastFor(l.e, cur), item = it.find((i) => i.key === l.e);
+      const pv = prev ? prev.filter((x) => x && (x.w || x.r)).map((x) => (bw ? "" : (x.w || "–") + "×") + (x.r || "–")).join(", ") : "";
+      h += `<div class="card excard${item.done ? " isdone" : ""}"><div class="ex"><h3>${l.e}</h3><button class="tick${item.done ? " on" : ""}" data-tick="${esc(l.e)}" aria-pressed="${item.done}" aria-label="Mark ${esc(l.e)} done">${item.done ? "✓ Done" : "Mark done"}</button></div>`;
+      h += `<div class="last">${l.n} × ${l.r} · ${prev ? "Last time: " + esc(pv) + (bw ? (sec ? " sec" : " reps") : ` (${esc(prof.unit)} × reps)`) : "First time logging this one"}</div>`;
+      const tgt = sec ? (() => { const m = l.r.match(/\d+/g).map(Number); return p.phase >= 2 ? Math.max(...m) : m[0]; })() : 0;
+      h += `<div class="sets${bw ? " bw" : ""}${sec ? " timed" : ""}"><span class="h">Set</span>${bw ? "" : `<span class="h">Weight (${esc(prof.unit)})</span>`}<span class="h">${sec ? "Seconds" : "Reps"}</span>${sec ? `<span class="h">Timer</span>` : ""}`;
+      for (let j = 0; j < l.n; j++) {
+        const v = sv[j] || {}, pr = (prev && prev[j]) || {}, ok = String(v.r || "").trim() !== "";
+        h += `<span class="n${ok ? " ok" : ""}">${ok ? "✓" : j + 1}</span>`;
+        if (!bw) h += `<input data-f="s" data-x="${esc(l.e)}" data-i="${j}" data-k="w" inputmode="decimal" value="${esc(v.w)}" placeholder="${esc(pr.w || "")}" aria-label="${esc(l.e)} set ${j + 1} weight">`;
+        h += `<input data-f="s" data-x="${esc(l.e)}" data-i="${j}" data-k="r" inputmode="numeric" value="${esc(v.r)}" placeholder="${esc(pr.r || l.r.replace(/\/.*|s$/, ""))}" aria-label="${esc(l.e)} set ${j + 1} ${sec ? "seconds" : "reps"}">`;
+        if (sec) h += `<button class="play" data-hold="${esc(l.e)}" data-i="${j}" data-secs="${tgt}" aria-label="Start ${tgt} second timer for set ${j + 1}">▶ ${tgt}s</button>`;
+      }
+      h += `</div><button class="how" data-how="${esc(l.e)}">${openHow[l.e] ? "Hide how-to" : "How to do it"}</button>${openHow[l.e] ? howTo(l.e) : ""}</div>`;
+    });
+    if (p.kind === "strength") h += cardioCard(p, d, it);
+    h += `<div class="card"><h3 style="margin-bottom:10px">Daily habits <span class="tgt">+2 pts each</span></h3><div class="habits">${HAB.map(([k, t]) => `<button class="hb" data-h="${k}" aria-pressed="${!!(d.hab && d.hab[k])}">${d.hab && d.hab[k] ? "✓ " : ""}${t}</button>`).join("")}</div>`;
+    h += `<label class="f" for="notes" style="margin-top:12px">Notes (energy, sleep, anything that felt off)</label><textarea id="notes" data-f="n">${esc(d.notes)}</textarea></div>`;
+    h += `<button class="donebtn${D.done ? " is" : ""}" data-done>${D.done ? "✓ Day " + cur + " done" : "Finish day " + cur}</button>`;
+    return h;
+  }
+  const short = (s) => ({ "Goblet squat": "Squat", "Push-ups": "Push-ups", "Dumbbell row": "Row", "Forearm plank": "Plank", "Romanian deadlift": "RDL", "Shoulder press": "Press", "Lat pulldown": "Pulldown", "Dead bug": "Dead bug", "Lying leg raise": "Leg raise" }[s] || s);
+  function cardioCard(p, d, it) {
+    const c = d.cardio || {}, item = it.find((i) => i.key === "__cardio");
+    return `<div class="card excard${item.done ? " isdone" : ""}"><div class="ex"><h3>${p.kind === "strength" ? "Finisher" : "Cardio"}</h3><button class="tick${item.done ? " on" : ""}" data-tick="__cardio" aria-pressed="${item.done}">${item.done ? "✓ Done" : "Mark done"}</button></div><div class="last">${p.cardio}</div>${/fast/.test(p.cardio) ? `<button class="bigplay" data-cardio="intervals">▶ Start guided intervals <small>26 min · beeps when to go fast</small></button>` : `<button class="bigplay" data-cardio="stopwatch">▶ Start ${p.kind === "strength" ? "finisher" : "cardio"} timer <small>Stop it and your minutes fill in</small></button>`}<div class="row2"><div><label class="f" for="cmin">Minutes</label><input id="cmin" data-f="c" data-k="min" inputmode="numeric" value="${esc(c.min)}"></div><div><label class="f" for="cinc">Incline or level</label><input id="cinc" data-f="c" data-k="inc" inputmode="decimal" value="${esc(c.inc)}"></div></div><button class="how" data-how="Incline walk">${openHow["Incline walk"] ? "Hide how-to" : "How to do it"}</button>${openHow["Incline walk"] ? howTo("Incline walk") : ""}</div>`;
+  }
+  function lastFor(e, n) {
+    for (let k = n - 1; k >= 1; k--) { const s = days[k] && days[k].data && days[k].data.sets && days[k].data.sets[e]; if (s && s.some((x) => x && (x.w || x.r))) return s; }
+    return null;
+  }
+
+  function renderHow() {
+    return `<p class="sub" style="margin:0 0 14px">Side view of the start and finish of each movement. Light weights and clean form first.</p>` +
+      Object.keys(EX).map((e) => `<div class="card"><div class="ex"><h3>${e}</h3><span class="tgt">${EX[e].m}</span></div>${howTo(e)}</div>`).join("");
+  }
+
+  async function loadBoard() {
+    lbErr = "";
+    const { data, error } = await sb.rpc("leaderboard");
+    if (error) { lbErr = error.message; lbRows = []; } else lbRows = data || [];
+    if (tab === "board") $("main").innerHTML = renderBoard();
+  }
+  function renderBoard() {
+    if (!lbRows) { loadBoard(); return `<p class="sub">Loading the leaderboard…</p>`; }
+    if (lbErr) return `<div class="card">Couldn't load the leaderboard: ${esc(lbErr)}</div>`;
+    const rows = lbRows.map((r) => {
+      const s = parseDate(r.start_date), t = new Date(); t.setHours(0, 0, 0, 0);
+      const tn = Math.min(90, Math.max(1, Math.round((t - s) / 864e5) + 1));
+      return Object.assign({}, r, { streak: streak(r.done_days || [], tn), score: lbMode === "week" ? r.week_points : r.total_points });
+    }).sort((a, b) => b.score - a.score || b.sessions - a.sessions || a.display_name.localeCompare(b.display_name));
+    let h = `<div class="ex" style="margin-bottom:12px"><h2>Leaderboard</h2><div class="seg" style="margin:0;min-width:200px"><button data-lb="week" aria-selected="${lbMode === "week"}">This week</button><button data-lb="all" aria-selected="${lbMode === "all"}">All time</button></div></div>`;
+    if (rows.length < 2) h += `<div class="card">You're the only one here so far. Send your friends the link to this site so they can sign up and compete.</div>`;
+    const top = rows.slice(0, 3);
+    if (top.length >= 2) {
+      const order = [top[1], top[0], top[2]].filter(Boolean), H = { 0: 120, 1: 88, 2: 66 }, C = ["var(--p2)", "var(--red)", "var(--p3)"];
+      h += `<div class="podium">${order.map((r) => { const i = rows.indexOf(r); return `<div class="pod"><div class="nm">${esc(r.display_name)}</div><div class="pp">${r.score} pts</div><div class="bar" style="height:${H[i]}px;background:${i === 0 ? "var(--red)" : i === 1 ? "var(--p3)" : "var(--p1)"}">${i + 1}</div></div>`; }).join("")}</div>`;
+    }
+    h += `<div class="card" style="padding-block:4px"><ol class="lb">${rows.map((r, i) => `<li class="${r.user_id === me.id ? "me" : ""}"><span class="rank">${i + 1}</span><div><div class="lbname">${esc(r.display_name)}${r.user_id === me.id ? " (you)" : ""}</div><div class="lbmeta">${r.sessions} sessions · ${r.streak} streak${r.full_weeks ? ` · ${r.full_weeks} full wk` : ""}${r.weight_pct != null ? ` · ${r.weight_pct > 0 ? "−" : "+"}${Math.abs(r.weight_pct)}% weight` : ""}</div></div><div class="pts">${r.score}<small>${lbMode === "week" ? "this week" : "points"}</small></div></li>`).join("")}</ol></div>`;
+    h += `<div class="card"><h3 style="margin-bottom:6px">How points work</h3><ul class="rules"><li>10 for finishing a training day</li><li>1 per set logged (up to 16 a day)</li><li>3 for logging cardio minutes</li><li>2 per daily habit ticked</li><li>15 bonus for every full week (all 6 training days)</li></ul><p class="note">"This week" counts Monday to today. Weight change only shows for friends who switch it on in Me.</p><button class="ghost" data-refresh style="margin-top:8px">Refresh</button></div>`;
+    return h;
+  }
+
+  function renderMe() {
+    let h = `<h2 style="margin-bottom:10px">Weekly check-in</h2><p class="sub" style="margin:0">Same morning each week, before eating. Waist at the belly button.</p><div class="chart" id="chart"></div>`;
+    h += `<div class="card" style="padding-block:6px"><div class="wkrow" style="border:0"><span class="note" style="margin:0">Week</span><span class="note" style="margin:0">Weight (${esc(prof.unit)})</span><span class="note" style="margin:0">Waist (${prof.unit === "kg" ? "cm" : "in"})</span></div>`;
+    for (let w = 1; w <= 13; w++) {
+      const v = weeks[w] || {}, dt = P((w - 1) * 7 + 1).date;
+      h += `<div class="wkrow"><div class="w"><b>Week ${w}</b>${fmt(dt, { month: "short", day: "numeric" })}</div><input data-f="wk" data-i="${w}" data-k="weight" inputmode="decimal" value="${esc(v.weight)}" aria-label="Week ${w} weight"><input data-f="wk" data-i="${w}" data-k="waist" inputmode="decimal" value="${esc(v.waist)}" aria-label="Week ${w} waist"></div>`;
+    }
+    h += `</div><h2 style="margin:22px 0 10px">Profile</h2><div class="card">`;
+    h += `<label class="f" for="pname">Name on the leaderboard</label><input id="pname" data-f="p" data-k="display_name" maxlength="30" value="${esc(prof.display_name)}">`;
+    h += `<label class="f" for="pstart" style="margin-top:10px">Day 1 of your 90 days</label><input id="pstart" type="date" data-f="p" data-k="start_date" value="${esc(prof.start_date)}">`;
+    h += `<div class="toggle" style="margin-top:12px"><span>Units</span><div class="seg" style="margin:0;min-width:140px"><button data-unit="kg" aria-selected="${prof.unit === "kg"}">kg</button><button data-unit="lb" aria-selected="${prof.unit === "lb"}">lb</button></div></div>`;
+    h += `<div class="toggle"><span>Show my weight change % on the leaderboard<br><small class="note">Only the percentage, never your weight.</small></span><button class="sw" data-share role="switch" aria-checked="${!!prof.share_weight}" aria-label="Share weight change"></button></div>`;
+    h += `<div class="toggle"><span>Start a rest timer after each set</span><button class="sw" data-autorest role="switch" aria-checked="${autoRest()}" aria-label="Auto rest timer"></button></div>`;
+    h += `<p class="note">Signed in as ${esc(me.email)}</p><button class="ghost" data-signout>Log out</button></div>`;
+    h += `<div class="card"><b>The plan.</b> Days 1–30 rebuild with light weights and 3 sets. Days 31–60 add weight, 4 sets and intervals. Days 61–90 push heavier with two interval days. You can't burn fat from one spot: your belly and face slim down as overall body fat drops, so food, sleep and steps matter as much as the gym.</div>`;
+    return h;
+  }
+  function drawChart() {
+    const el = $("chart"); if (!el) return;
+    const W = el.clientWidth, H = el.clientHeight, pts = [];
+    for (let w = 1; w <= 13; w++) { const v = parseFloat(weeks[w] && weeks[w].weight); if (!isNaN(v)) pts.push([w, v]); }
+    if (pts.length < 2) { el.innerHTML = `<div class="chartempty">Your weight line appears here after two check-ins.</div>`; return; }
+    const vs = pts.map((p) => p[1]), lo = Math.min(...vs) - 1, hi = Math.max(...vs) + 1, ml = 12, mr = 70, mt = 20, mb = 24;
+    const X = (w) => ml + (w - 1) / 12 * (W - ml - mr), Y = (v) => mt + (hi - v) / (hi - lo) * (H - mt - mb);
+    let s = `<line x1="${ml}" x2="${W - mr}" y1="${H - mb}" y2="${H - mb}" stroke="var(--line)"/>`;
+    for (let w = 1; w <= 13; w += (W < 520 ? 4 : 2)) s += `<text x="${X(w)}" y="${H - 6}" font-size="13" fill="var(--mut)" text-anchor="middle">W${w}</text>`;
+    s += `<polyline fill="none" stroke="var(--red)" stroke-width="3" stroke-linejoin="round" points="${pts.map((p) => X(p[0]) + "," + Y(p[1])).join(" ")}"/>`;
+    pts.forEach((p, i) => s += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="${i === pts.length - 1 ? 5 : 3.5}" fill="var(--red)"/>`);
+    const l = pts[pts.length - 1];
+    s += `<text x="${X(l[0]) + 10}" y="${Y(l[1]) + 5}" font-size="15" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">${esc(l[1])} ${esc(prof.unit)}</text>`;
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${s}</svg>`;
+  }
+
+  function render() {
+    renderTop();
+    document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", t.dataset.tab === tab));
+    $("main").innerHTML = `<div class="savebar"><span id="savestate" data-s="${saveState}"></span></div>` +
+      (tab === "log" ? renderLog() : tab === "how" ? renderHow() : tab === "board" ? renderBoard() : renderMe());
+    setSave(saveState);
+    if (tab === "me") drawChart();
+    const c = days[cur];
+    if (tab === "log" && c && c.justDone) { c.justDone = false; celebrate(); }
+  }
+  function celebrate() {
+    const el = document.createElement("div"); el.className = "confetti"; el.setAttribute("aria-hidden", "true");
+    const cols = ["var(--p1)", "var(--p2)", "var(--p3)", "var(--red)"];
+    el.innerHTML = Array.from({ length: 40 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${cols[i % 4]};animation-delay:${(i % 10) * 40}ms"></i>`).join("");
+    document.body.appendChild(el); setTimeout(() => el.remove(), 1600);
+  }
+
+  // Refresh only the progress strip and set marks while typing, so the input keeps focus.
+  function softRefresh() {
+    const it = items(cur), D = days[cur], nd = it.filter((i) => i.done).length;
+    const prog = document.querySelector(".prog");
+    if (prog) {
+      prog.classList.toggle("alldone", !!D.done);
+      prog.querySelector("b").textContent = D.done ? "Day complete! +10 points" : `${nd} of ${it.length} done`;
+      prog.querySelectorAll(".mk").forEach((m, i) => { m.classList.toggle("on", it[i].done); m.querySelector("i").textContent = it[i].done ? "✓" : ""; });
+    }
+    document.querySelectorAll(".excard").forEach((card) => {
+      const t = card.querySelector("[data-tick]"); if (!t) return;
+      const item = it.find((i) => i.key === t.dataset.tick); if (!item) return;
+      card.classList.toggle("isdone", item.done); t.classList.toggle("on", item.done); t.textContent = item.done ? "✓ Done" : "Mark done"; t.setAttribute("aria-pressed", item.done);
+    });
+    const btn = document.querySelector("[data-done]");
+    if (btn) { btn.classList.toggle("is", !!D.done); btn.textContent = D.done ? "✓ Day " + cur + " done" : "Finish day " + cur; }
+    if (D.justDone) { D.justDone = false; celebrate(); }
+    renderTop();
+  }
+
+  // ---------- timers ----------
+  // One floating timer at a time: rest countdown, plank hold, cardio stopwatch
+  // or a guided interval session. Beeps, vibrates and keeps the screen awake.
+  let T = null, tick = null, actx = null, wake = null;
+  const REST = () => (P(cur).phase === 1 ? 60 : 90);
+  function audio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) {} }
+  function beep(freq = 880, ms = 140, times = 1) {
+    try {
+      if (!actx) return;
+      for (let i = 0; i < times; i++) {
+        const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + i * (ms / 1000 + 0.08);
+        o.frequency.value = freq; o.connect(g); g.connect(actx.destination);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + ms / 1000);
+        o.start(t0); o.stop(t0 + ms / 1000 + 0.02);
+      }
+    } catch (e) {}
+  }
+  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  async function keepAwake(on) {
+    try {
+      if (on && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => wake = null); }
+      if (!on && wake) { await wake.release(); wake = null; }
+    } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && T) keepAwake(true); });
+
+  const mmss = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  function intervalPhases() {
+    const ph = [{ name: "Warm up", s: 300, kind: "easy" }];
+    for (let i = 1; i <= 8; i++) { ph.push({ name: `Fast ${i} of 8`, s: 30, kind: "fast" }); ph.push({ name: `Easy ${i} of 8`, s: 90, kind: "easy" }); }
+    ph.push({ name: "Cool down", s: 300, kind: "easy" });
+    return ph;
+  }
+  function startTimer(t) {
+    audio(); stopTimer(true);
+    T = Object.assign({ t0: Date.now(), paused: 0, pausedAt: 0, last: -1 }, t);
+    if (T.type === "intervals") { T.phases = intervalPhases(); T.total = T.phases.reduce((a, p) => a + p.s, 0); }
+    keepAwake(true); beep(660, 90);
+    tick = setInterval(step, 200); step();
+  }
+  function elapsed() { return ((T.pausedAt || Date.now()) - T.t0 - T.paused) / 1000; }
+  function step() {
+    if (!T) return;
+    const e = elapsed(), bar = $("timer");
+    let label = T.label, big, frac, sub = "", color = "var(--red)";
+    if (T.type === "stopwatch") { big = mmss(e); frac = (e % 60) / 60; sub = "Tap Stop to save your minutes"; color = "var(--p3)"; }
+    else if (T.type === "intervals") {
+      let acc = 0, i = 0; while (i < T.phases.length && e >= acc + T.phases[i].s) { acc += T.phases[i].s; i++; }
+      if (i >= T.phases.length) return finishTimer();
+      const ph = T.phases[i], left = ph.s - (e - acc);
+      if (T.last !== i) { if (T.last >= 0) { beep(ph.kind === "fast" ? 1100 : 600, 180, ph.kind === "fast" ? 3 : 1); buzz(ph.kind === "fast" ? [200, 80, 200] : 300); } T.last = i; }
+      label = ph.name; big = mmss(left); frac = 1 - left / ph.s; color = ph.kind === "fast" ? "var(--red)" : "var(--p1)";
+      sub = ph.kind === "fast" ? "Go hard!" : "Easy pace, breathe"; sub += ` · ${mmss(T.total - e)} left in session`;
+      const nl = Math.ceil(left); if (nl <= 3 && nl >= 1 && T.cd !== nl + "-" + i) { T.cd = nl + "-" + i; beep(880, 80); }
+    } else {
+      const left = T.secs - e; if (left <= 0) return finishTimer();
+      big = mmss(left); frac = e / T.secs; color = T.type === "hold" ? "var(--p1)" : "var(--p2)";
+      sub = T.type === "hold" ? "Hold it, brace your stomach" : "Rest, then next set";
+      const nl = Math.ceil(left); if (nl <= 3 && T.cd !== nl) { T.cd = nl; beep(880, 80); }
+    }
+    const R = 26, C = 2 * Math.PI * R;
+    bar.hidden = false;
+    bar.innerHTML = `<div class="tring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" stroke="var(--line)" stroke-width="6" fill="none"/><circle cx="32" cy="32" r="${R}" stroke="${color}" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - Math.min(1, frac))}" transform="rotate(-90 32 32)"/></svg></div><div class="tinfo"><div class="tlabel">${esc(label)}</div><div class="tbig">${big}</div><div class="tsub">${esc(sub)}</div></div><div class="tbtns">${T.type === "rest" ? `<button data-t="plus">+15s</button><button data-t="skip">Skip</button>` : T.type === "hold" ? `<button data-t="pause">${T.pausedAt ? "Resume" : "Pause"}</button><button data-t="stopsave">Stop</button>` : `<button data-t="pause">${T.pausedAt ? "Resume" : "Pause"}</button><button data-t="stopsave">Stop</button>`}</div>`;
+  }
+  function stopTimer(silent) {
+    clearInterval(tick); tick = null; T = null; $("timer").hidden = true; keepAwake(false);
+  }
+  function finishTimer(early) {
+    const t = T, e = elapsed(); stopTimer();
+    if (!early) { beep(1046, 220, 3); buzz([300, 120, 300]); }
+    if (t.type === "hold") writeSet(t.day, t.ex, t.i, early ? Math.round(e) : t.secs);
+    if ((t.type === "stopwatch" || t.type === "intervals") && e >= 30) writeCardio(t.day, Math.max(1, Math.round(e / 60)));
+    if (t.type === "hold" && autoRest()) startTimer({ type: "rest", label: "Rest", secs: REST() });
+  }
+  function writeSet(n, ex, i, secs) {
+    const D = days[n] = days[n] || { data: {}, done: false }, d = D.data;
+    d.sets = d.sets || {}; const a = d.sets[ex] = d.sets[ex] || []; for (let k = 0; k <= i; k++) a[k] = a[k] || {};
+    a[i].r = String(secs); syncDone(n); markDirty("day", n); if (tab === "log" && cur === n) render();
+  }
+  function writeCardio(n, min) {
+    const D = days[n] = days[n] || { data: {}, done: false }, d = D.data;
+    d.cardio = d.cardio || {}; d.cardio.min = String((parseInt(d.cardio.min, 10) || 0) + min);
+    syncDone(n); markDirty("day", n); if (tab === "log" && cur === n) render();
+  }
+  const autoRest = () => { try { return localStorage.getItem("wl90-autorest") !== "off"; } catch (e) { return true; } };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-t]"); if (!b || !T) return;
+    const a = b.dataset.t;
+    if (a === "plus") { T.secs += 15; }
+    else if (a === "skip") stopTimer();
+    else if (a === "pause") { if (T.pausedAt) { T.paused += Date.now() - T.pausedAt; T.pausedAt = 0; } else T.pausedAt = Date.now(); step(); }
+    else if (a === "stopsave") finishTimer(true);
+  });
+  // Rest timer starts by itself when a set's reps are filled in.
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.dataset.f === "s" && t.dataset.k === "r" && t.value.trim() && autoRest() && (!T || T.type === "rest")) startTimer({ type: "rest", label: "Rest", secs: REST() });
+  });
+
+  // ---------- events ----------
+  document.addEventListener("input", (e) => {
+    const t = e.target, f = t.dataset.f; if (!f || !prof) return;
+    if (f === "s" || f === "c" || f === "n") {
+      const D = days[cur] = days[cur] || { data: {}, done: false }, d = D.data;
+      if (f === "s") {
+        d.sets = d.sets || {}; const a = d.sets[t.dataset.x] = d.sets[t.dataset.x] || []; const i = +t.dataset.i;
+        for (let k = 0; k <= i; k++) a[k] = a[k] || {};
+        a[i][t.dataset.k] = t.value.trim();
+        if (t.dataset.k === "r") { const n = t.parentElement.querySelectorAll(".n")[i]; if (n) { const ok = t.value.trim() !== ""; n.classList.toggle("ok", ok); n.textContent = ok ? "✓" : i + 1; } }
+      } else if (f === "c") { d.cardio = d.cardio || {}; d.cardio[t.dataset.k] = t.value.trim(); }
+      else d.notes = t.value;
+      syncDone(cur); markDirty("day", cur); softRefresh();
+    } else if (f === "wk") {
+      const w = weeks[t.dataset.i] = weeks[t.dataset.i] || {}; w[t.dataset.k] = t.value.trim(); markDirty("week", +t.dataset.i); drawChart();
+    } else if (f === "p") {
+      const v = t.value.trim();
+      if (t.dataset.k === "display_name" && !v) return;
+      if (t.dataset.k === "start_date" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+      prof[t.dataset.k] = v; markDirty("profile"); renderTop();
+    }
+  });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b || !prof) return;
+    const D = () => (days[cur] = days[cur] || { data: {}, done: false });
+    if (b.dataset.tab) { tab = b.dataset.tab; if (tab === "board") lbRows = null; render(); window.scrollTo({ top: document.querySelector(".tabs").offsetTop }); }
+    else if (b.dataset.day) { cur = +b.dataset.day; tab = "log"; render(); }
+    else if (b.dataset.go) { cur = Math.min(90, Math.max(1, cur + +b.dataset.go)); render(); }
+    else if (b.dataset.how) { openHow[b.dataset.how] = !openHow[b.dataset.how]; render(); }
+    else if (b.dataset.tick) {
+      const d = D().data; d.ex = d.ex || {}; const k = b.dataset.tick;
+      const it = items(cur).find((i) => i.key === k);
+      d.ex[k] = !(it && it.done);
+      if (!d.ex[k] && k !== "__cardio") { /* unticking keeps typed sets; only manual flag cleared */ }
+      syncDone(cur); markDirty("day", cur); render();
+    }
+    else if (b.dataset.h) { const d = D().data; d.hab = d.hab || {}; d.hab[b.dataset.h] = !d.hab[b.dataset.h]; markDirty("day", cur); render(); }
+    else if (b.hasAttribute("data-done")) {
+      const x = D(); x.done = !x.done; x.manual = x.done; x.data.manual = x.done; if (x.done) x.justDone = true; markDirty("day", cur); render();
+    }
+    else if (b.dataset.unit) { prof.unit = b.dataset.unit; markDirty("profile"); render(); }
+    else if (b.hasAttribute("data-share")) { prof.share_weight = !prof.share_weight; markDirty("profile"); render(); }
+    else if (b.dataset.lb) { lbMode = b.dataset.lb; $("main").innerHTML = renderBoard(); }
+    else if (b.hasAttribute("data-refresh")) { lbRows = null; $("main").innerHTML = renderBoard(); }
+    else if (b.dataset.hold) { startTimer({ type: "hold", label: `${b.dataset.hold} · set ${+b.dataset.i + 1}`, secs: +b.dataset.secs, day: cur, ex: b.dataset.hold, i: +b.dataset.i }); }
+    else if (b.dataset.cardio) { startTimer(b.dataset.cardio === "intervals" ? { type: "intervals", label: "Intervals", day: cur } : { type: "stopwatch", label: P(cur).kind === "strength" ? "Finisher" : "Cardio", day: cur }); }
+    else if (b.hasAttribute("data-autorest")) { try { localStorage.setItem("wl90-autorest", autoRest() ? "off" : "on"); } catch (e) {} render(); }
+    else if (b.hasAttribute("data-signout")) { flush().finally(() => sb.auth.signOut()); }
+  });
+  document.addEventListener("change", (e) => { if (e.target.dataset.f === "p" && e.target.dataset.k === "start_date") render(); });
+  const ro = new ResizeObserver(() => { if (tab === "me") drawChart(); }); ro.observe(document.body);
+})();
