@@ -4,7 +4,7 @@
    COLOUR near-black #0b0c0e, graphite surfaces, warm white ink, hot orange #ff5a1f -> #ff2d55, plates green/yellow/blue
    TYPE Archivo (expanded 800 for display, normal 400-600 for text)
    LAYOUT app bar, hero ring + stats, week strip, day content; fixed bottom tab bar; one column on every screen */
-:root{color-scheme:dark;--fd:"Clash Display","Satoshi",system-ui,sans-serif;--ft:"Satoshi",system-ui,-apple-system,sans-serif;--bg:#0b0c0e;--s1:#141619;--s2:#1c1f24;--s3:#252930;--line:#2b3038;--ink:#f5f5f2;--mut:#9aa1ab;--hot:#ff5a1f;--hot2:#ff2d55;--grad:linear-gradient(135deg,#ff7a1a 0%,#ff2d55 100%);--p1:#2fd17a;--p2:#ffc53d;--p3:#4d8dff;--red:#ff5a1f;--ok:#2fd17a;--gold:#ffc53d;--cell:#1f2328;--panel:var(--s1);--r:18px;--tabh:64px}
+:root{color-scheme:dark;--fd:"Clash Display",system-ui,sans-serif;--ft:"Switzer",system-ui,-apple-system,sans-serif;--bg:#0b0c0e;--s1:#141619;--s2:#1c1f24;--s3:#252930;--line:#2b3038;--ink:#f5f5f2;--mut:#9aa1ab;--hot:#ff5a1f;--hot2:#ff2d55;--grad:linear-gradient(135deg,#ff7a1a 0%,#ff2d55 100%);--p1:#2fd17a;--p2:#ffc53d;--p3:#4d8dff;--red:#ff5a1f;--ok:#2fd17a;--gold:#ffc53d;--cell:#1f2328;--panel:var(--s1);--r:18px;--tabh:64px}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg)}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--ft);margin:0;overflow-x:clip}
