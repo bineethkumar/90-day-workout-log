@@ -22,6 +22,54 @@
     "Incline walk": { m: "Cardio, fat burning", a: { ground: [[2, 5], [118, 25]], foot: [44, 12], knee: [48, 38], hip: [56, 62], shoulder: [62, 92], head: [64, 104], elbow: [70, 76], hand: [78, 66], foot2: [72, 17], knee2: [66, 40], elbow2: [56, 76], hand2: [50, 64] }, b: { ground: [[2, 5], [118, 25]], foot: [72, 17], knee: [66, 40], hip: [56, 62], shoulder: [62, 92], head: [64, 104], elbow: [56, 76], hand: [50, 64], foot2: [44, 12], knee2: [48, 38], elbow2: [70, 76], hand2: [78, 66] }, s: ["Treadmill incline 5 to 12 at a brisk walking pace.", "Walk tall and swing your arms. Don't hold the handrails.", "Aim for a pace where you can talk only in short sentences."], x: "Leaning on the handrails, which cancels most of the work." }
   };
 
+
+  // Meal ideas for someone who trains around 8pm. Protein values are approximate.
+  // v: vegetarian. Each slot rotates daily and can be swapped in the app.
+  const FOOD = [
+    { key: "breakfast", label: "Breakfast", time: "8–9 am", note: "Start the day with protein", opts: [
+      { n: "Masala egg bhurji (3 eggs) + 2 whole-wheat toast", p: 24, c: "IN" },
+      { n: "Moong dal chilla (2) stuffed with paneer", p: 22, c: "IN", v: 1 },
+      { n: "Greek yogurt bowl (200 g) + berries + 1 tbsp peanut butter", p: 26, c: "US", v: 1 },
+      { n: "Oats cooked in milk + 1 scoop whey", p: 35, c: "US", v: 1 },
+      { n: "3-egg veggie omelette + 1 toast", p: 21, c: "US" },
+      { n: "Besan chilla (2) + a bowl of curd", p: 20, c: "IN", v: 1 },
+      { n: "Paneer paratha (1) + curd", p: 20, c: "IN", v: 1 }
+    ] },
+    { key: "lunch", label: "Lunch", time: "1–2 pm", note: "Balanced plate: protein, veg, one carb", opts: [
+      { n: "Chicken tikka bowl: 150 g chicken, ½ cup rice, salad", p: 40, c: "IN" },
+      { n: "Rajma chawal (small rice) + curd + salad", p: 22, c: "IN", v: 1 },
+      { n: "Grilled chicken wrap (whole wheat) + side salad", p: 35, c: "US" },
+      { n: "Paneer bhurji (100 g) + 2 rotis + salad", p: 26, c: "IN", v: 1 },
+      { n: "Turkey sandwich on whole grain + Greek yogurt", p: 35, c: "US" },
+      { n: "Chole + 2 rotis + raita", p: 20, c: "IN", v: 1 },
+      { n: "Tuna and bean salad bowl", p: 35, c: "US" }
+    ] },
+    { key: "pre", label: "Pre-workout", time: "6:30–7 pm", note: "Light, 60–90 min before training", opts: [
+      { n: "Banana + 1 scoop whey in water", p: 26, c: "US", v: 1 },
+      { n: "Greek yogurt cup + honey", p: 17, c: "US", v: 1 },
+      { n: "2 boiled eggs + an apple", p: 13, c: "US" },
+      { n: "Peanut butter toast + a glass of milk", p: 16, c: "US", v: 1 },
+      { n: "Sprouts chaat (1 bowl)", p: 12, c: "IN", v: 1 },
+      { n: "Roasted chana (40 g) + banana", p: 9, c: "IN", v: 1 }
+    ] },
+    { key: "dinner", label: "Post-workout dinner", time: "9:30–10 pm", note: "Your biggest protein hit of the day", opts: [
+      { n: "Tandoori chicken (200 g) + cucumber raita + 1 roti", p: 50, c: "IN" },
+      { n: "Palak paneer (120 g paneer) + 2 rotis", p: 30, c: "IN", v: 1 },
+      { n: "Chicken burrito bowl: chicken, black beans, a little rice, salsa", p: 45, c: "US" },
+      { n: "Egg curry (3 eggs) + 1 roti + salad", p: 24, c: "IN" },
+      { n: "Grilled salmon (150 g) + roasted veg + ½ cup rice", p: 38, c: "US" },
+      { n: "Dal tadka + soya chunk sabzi (50 g dry) + 1 roti", p: 38, c: "IN", v: 1 },
+      { n: "Turkey chili with beans (1 big bowl)", p: 40, c: "US" },
+      { n: "Fish curry (150 g fish) + ½ cup rice", p: 32, c: "IN" }
+    ] },
+    { key: "bed", label: "Before bed (optional)", time: "If you're still hungry", note: "Slow protein while you sleep", opts: [
+      { n: "Cottage cheese (1 cup)", p: 25, c: "US", v: 1 },
+      { n: "Greek yogurt (170 g)", p: 17, c: "US", v: 1 },
+      { n: "Warm haldi milk (1 glass)", p: 8, c: "IN", v: 1 },
+      { n: "Paneer cubes (100 g) with pepper", p: 18, c: "IN", v: 1 }
+    ] }
+  ];
+
   // Day n of the person's 90 days. Day 1 starts the week; every 7th day is rest.
   function plan(n, startDate) {
     const wd = (n - 1) % 7, week = Math.floor((n - 1) / 7) + 1, odd = week % 2 === 1;
@@ -63,5 +111,5 @@
     return figs(e) + `<ol>${x.s.map(s => `<li>${s}</li>`).join("")}</ol><div class="avoid"><b>Avoid:</b> ${x.x}</div>`;
   }
 
-  window.PLAN = { PH, PC, BW, HAB, EX, plan, figs, howTo };
+  window.PLAN = { PH, PC, BW, HAB, EX, FOOD, plan, figs, howTo };
 })();

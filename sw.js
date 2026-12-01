@@ -1,6 +1,6 @@
 // Service worker: lets the app open instantly and work offline.
 // Bump VERSION whenever app files change so phones pick up the new build.
-const VERSION = "wl90-v10";
+const VERSION = "wl90-v11";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "plan.js", "config.js", "manifest.json", "install.js", "icon.svg",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-64.png", "icons/apple-touch-icon.png", "assets/hero.jpg", "assets/barbell.jpg", "assets/medal.png",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"];

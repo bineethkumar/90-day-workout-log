@@ -10,6 +10,7 @@ A phone-first workout tracker for a 90-day fat-loss plan, built so a group of fr
 - Installable as an app (PWA): home-screen icon, full-screen launch, offline app shell, Install button on Android/Chrome and Add to Home Screen steps on iPhone
 - XP and 10 levels (Rookie to Mythic), 12 unlockable badges, personal-record alerts with toasts and confetti
 - Dark app-style UI: hero progress ring, week strip, bottom tab bar, chase-the-leader prompts on the leaderboard
+- Fuel: daily meal plan for 8 pm trainers (Indian and American options), swap any meal, protein tracker that ticks the Protein habit
 - Exercise how-to drawings, weekly weight/waist check-ins with a chart
 - Leaderboard (this week / all time) with points computed in the database
 

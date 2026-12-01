@@ -1,6 +1,6 @@
 // 90-Day Workout Log app: auth, autosaving log, check-ins, leaderboard.
 (function () {
-  const { PH, PC, BW, HAB, EX, plan, figs, howTo } = window.PLAN;
+  const { PH, PC, BW, HAB, EX, FOOD, plan, figs, howTo } = window.PLAN;
   const cfg = window.APP_CONFIG || {};
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -57,7 +57,7 @@
     dirty.days.clear(); dirty.weeks.clear(); dirty.profile = false;
     try {
       if (doProfile) {
-        const { error } = await sb.from("profiles").update({ display_name: prof.display_name, unit: prof.unit, share_weight: prof.share_weight, start_date: prof.start_date }).eq("id", me.id);
+        const { error } = await sb.from("profiles").update({ display_name: prof.display_name, unit: prof.unit, share_weight: prof.share_weight, start_date: prof.start_date, protein_target: prof.protein_target || null }).eq("id", me.id);
         if (error) throw error;
       }
       if (dayKeys.length) {
@@ -383,7 +383,7 @@
     let h = `<div data-install-slot></div><section class="hero" id="hero">${heroHTML()}</section><div class="week" id="week">${weekHTML()}</div>`;
     h += `<details class="b90"${boardOpen ? " open" : ""}><summary>90-day board <span id="b90count">${doneList().length} of ${TOTAL} sessions</span></summary><div class="board" id="board" aria-label="90-day progress board">${boardHTML()}</div><div class="legend"><span><i style="background:var(--p1)"></i>Rebuild 1–30</span><span><i style="background:var(--p2)"></i>Build 31–60</span><span><i style="background:var(--p3)"></i>Push 61–90</span></div></details>`;
     h += `<div class="dayhead"><div><div class="dlabel">Day ${cur} · ${fmt(p.date)}${cur === tn ? " · Today" : ""}</div><h2>${p.title}</h2><span class="chip ph${p.phase}">Phase ${p.phase} · ${PH[p.phase]}</span></div><div class="navs"><button class="nav" data-go="-1" ${cur <= 1 ? "disabled" : ""} aria-label="Previous day">‹</button><button class="nav" data-go="1" ${cur >= 90 ? "disabled" : ""} aria-label="Next day">›</button></div></div>`;
-    if (p.kind === "rest") return h + `<div class="card"><p style="margin:0">Rest and recover. Light stretching or a short walk is fine. Tomorrow starts a new week.</p></div>`;
+    if (p.kind === "rest") return h + `<div class="card"><p style="margin:0">Rest and recover. Light stretching or a short walk is fine. Tomorrow starts a new week.</p></div>` + fuelCard(d);
     // Day progress strip: one mark per exercise.
     h += `<div class="prog card${D.done ? " alldone" : ""}"><div class="ex"><b>${D.done ? "Day complete! +10 points" : `${nd} of ${it.length} done`}</b><span class="tgt">${D.points || 0} pts today</span></div><div class="marks">${it.map((i) => `<span class="mk${i.done ? " on" : ""}" title="${esc(i.label)}"><i>${i.done ? "✓" : ""}</i><small>${esc(short(i.label))}</small></span>`).join("")}</div></div>`;
     if (p.kind === "strength") h += `<p class="note" style="margin:0 0 12px">Warm up 5–10 min first. Rest 60–90 seconds between sets. Beat last time by one rep or a little weight.</p>`;
@@ -405,6 +405,7 @@
       h += `</div><button class="how" data-how="${esc(l.e)}">${openHow[l.e] ? "Hide how-to" : "How to do it"}</button>${openHow[l.e] ? howTo(l.e) : ""}</div>`;
     });
     if (p.kind === "strength") h += cardioCard(p, d, it);
+    h += fuelCard(d);
     h += `<div class="card"><div class="ex" style="margin-bottom:10px"><h3>Daily habits</h3><span class="tgt">+2 pts each</span></div><div class="habits">${HAB.map(([k, t]) => `<button class="hb" data-h="${k}" aria-pressed="${!!(d.hab && d.hab[k])}">${d.hab && d.hab[k] ? "✓ " : ""}${t}</button>`).join("")}</div>`;
     h += `<label class="f" for="notes" style="margin-top:12px">Notes (energy, sleep, anything that felt off)</label><textarea id="notes" data-f="n">${esc(d.notes)}</textarea></div>`;
     h += `<button class="donebtn${D.done ? " is" : ""}" data-done>${D.done ? "✓ Day " + cur + " done" : "Finish day " + cur}</button>`;
@@ -414,6 +415,26 @@
   function cardioCard(p, d, it) {
     const c = d.cardio || {}, item = it.find((i) => i.key === "__cardio");
     return `<div class="card excard${item.done ? " isdone" : ""}"><div class="ex"><h3>${p.kind === "strength" ? "Finisher" : "Cardio"}</h3><button class="tick${item.done ? " on" : ""}" data-tick="__cardio" aria-pressed="${item.done}">${item.done ? "✓ Done" : "Mark done"}</button></div><div class="last">${p.cardio}</div>${/fast/.test(p.cardio) ? `<button class="bigplay" data-cardio="intervals"><span>Start guided intervals<small>26 min · beeps when to go fast</small></span></button>` : `<button class="bigplay" data-cardio="stopwatch"><span>Start ${p.kind === "strength" ? "finisher" : "cardio"} timer<small>Stop it and your minutes fill in</small></span></button>`}<div class="row2"><div><label class="f" for="cmin">Minutes</label><input id="cmin" data-f="c" data-k="min" inputmode="numeric" value="${esc(c.min)}"></div><div><label class="f" for="cinc">Incline or level</label><input id="cinc" data-f="c" data-k="inc" inputmode="decimal" value="${esc(c.inc)}"></div></div><button class="how" data-how="Incline walk">${openHow["Incline walk"] ? "Hide how-to" : "How to do it"}</button>${openHow["Incline walk"] ? howTo("Incline walk") : ""}</div>`;
+  }
+  // ---------- food ----------
+  function proteinTarget() {
+    if (prof.protein_target) return +prof.protein_target;
+    let w = null; for (let k = 13; k >= 1; k--) { const v = parseFloat(weeks[k] && weeks[k].weight); if (!isNaN(v)) { w = v; break; } }
+    if (!w) return 120;
+    const kg = prof.unit === "lb" ? w * 0.4536 : w;
+    return Math.max(90, Math.min(180, Math.round(kg * 1.4 / 5) * 5));
+  }
+  const mealIdx = (d, slot, si) => (d.meals && d.meals[slot.key] != null ? d.meals[slot.key] : (cur * 3 + si) % slot.opts.length) % slot.opts.length;
+  function proteinEaten(d) { return FOOD.reduce((a, slot, si) => a + (d.ate && d.ate[slot.key] ? slot.opts[mealIdx(d, slot, si)].p : 0), 0); }
+  function fuelCard(d) {
+    const tgt = proteinTarget(), got = proteinEaten(d), hr = new Date().getHours(), isToday = cur === todayN();
+    const nowKey = !isToday ? null : hr < 11 ? "breakfast" : hr < 16 ? "lunch" : hr < 20 ? "pre" : hr < 23 ? "dinner" : "bed";
+    let h = `<div class="card fuel"><div class="ex"><h3>Fuel</h3><span class="tgt">${got} / ${tgt} g protein</span></div><div class="pbar"><i style="width:${Math.min(100, Math.round(got / tgt * 100))}%"></i></div><p class="note" style="margin:8px 0 4px">Built around training at 8 pm. Tap <b>Ate it</b> to count the protein; hit your target and the Protein habit ticks itself.</p>`;
+    FOOD.forEach((slot, si) => {
+      const i = mealIdx(d, slot, si), o = slot.opts[i], ate = !!(d.ate && d.ate[slot.key]);
+      h += `<div class="meal${ate ? " ate" : ""}${nowKey === slot.key ? " now" : ""}"><div class="mtop"><span class="mslot">${slot.label}${nowKey === slot.key ? ' <em>Now</em>' : ""}</span><span class="mtime">${slot.time}</span></div><div class="mname">${esc(o.n)}</div><div class="mfoot"><span class="mp">${o.p} g protein</span><span class="mtag">${o.c === "IN" ? "Indian" : "American"}${o.v ? " · veg" : ""}</span><span class="mbtns"><button class="mb" data-mswap="${slot.key}" aria-label="Swap ${slot.label}">Swap</button><button class="mb${ate ? " on" : ""}" data-mate="${slot.key}" aria-pressed="${ate}">${ate ? "✓ Ate it" : "Ate it"}</button></span></div></div>`;
+    });
+    return h + `<p class="note">Protein amounts are estimates. Fill half your plate with vegetables, keep rice or roti to one portion, and drink water through the day.</p></div>`;
   }
   function lastFor(e, n) {
     for (let k = n - 1; k >= 1; k--) { const s = days[k] && days[k].data && days[k].data.sets && days[k].data.sets[e]; if (s && s.some((x) => x && (x.w || x.r))) return s; }
@@ -467,6 +488,7 @@
     }
     h += `</div><h2 style="margin:22px 0 10px">Settings</h2><div class="card">`;
     h += `<label class="f" for="pname">Name on the leaderboard</label><input id="pname" data-f="p" data-k="display_name" maxlength="30" value="${esc(prof.display_name)}">`;
+    h += `<label class="f" for="pprot" style="margin-top:10px">Daily protein target (g)</label><input id="pprot" data-f="p" data-k="protein_target" inputmode="numeric" placeholder="${proteinTarget()} (auto from your weight)" value="${esc(prof.protein_target || "")}"><p class="note" style="margin-top:4px">Leave blank to use about 1.4 g per kg of your latest check-in weight.</p>`;
     h += `<label class="f" for="pstart" style="margin-top:10px">Day 1 of your 90 days</label><input id="pstart" type="date" data-f="p" data-k="start_date" value="${esc(prof.start_date)}">`;
     h += `<div class="toggle" style="margin-top:12px"><span>Units</span><div class="seg" style="margin:0;min-width:140px"><button data-unit="kg" aria-selected="${prof.unit === "kg"}">kg</button><button data-unit="lb" aria-selected="${prof.unit === "lb"}">lb</button></div></div>`;
     h += `<div class="toggle"><span>Show my weight change % on the leaderboard<br><small class="note">Only the percentage, never your weight.</small></span><button class="sw" data-share role="switch" aria-checked="${!!prof.share_weight}" aria-label="Share weight change"></button></div>`;
@@ -650,6 +672,7 @@
       const v = t.value.trim();
       if (t.dataset.k === "display_name" && !v) return;
       if (t.dataset.k === "start_date" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+      if (t.dataset.k === "protein_target") { const n = parseInt(v, 10); if (v && (isNaN(n) || n < 40 || n > 300)) return; prof.protein_target = v ? n : null; markDirty("profile"); return; }
       prof[t.dataset.k] = v; markDirty("profile"); renderTop();
     }
   });
@@ -666,6 +689,16 @@
       d.ex[k] = !(it && it.done);
       if (!d.ex[k] && k !== "__cardio") { /* unticking keeps typed sets; only manual flag cleared */ }
       syncDone(cur); markDirty("day", cur); render();
+    }
+    else if (b.dataset.mswap) {
+      const d = D().data, si = FOOD.findIndex((f) => f.key === b.dataset.mswap), slot = FOOD[si];
+      d.meals = d.meals || {}; d.meals[slot.key] = (mealIdx(d, slot, si) + 1) % slot.opts.length; markDirty("day", cur); render();
+    }
+    else if (b.dataset.mate) {
+      buzz(12); const d = D().data; d.ate = d.ate || {}; d.ate[b.dataset.mate] = !d.ate[b.dataset.mate];
+      d.hab = d.hab || {}; const hit = proteinEaten(d) >= proteinTarget();
+      if (hit && !d.hab.protein) { d.hab.protein = true; toast("Protein target hit!", `${proteinEaten(d)} g today. Habit ticked, +2 points.`, "bolt", "#ffc53d"); }
+      markDirty("day", cur); render();
     }
     else if (b.dataset.h) { buzz(10); const d = D().data; d.hab = d.hab || {}; d.hab[b.dataset.h] = !d.hab[b.dataset.h]; markDirty("day", cur); render(); }
     else if (b.hasAttribute("data-done")) {

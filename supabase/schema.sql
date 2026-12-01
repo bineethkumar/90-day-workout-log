@@ -8,6 +8,7 @@ create table if not exists public.profiles (
   unit text not null default 'kg' check (unit in ('kg','lb')),
   share_weight boolean not null default false,
   start_date date not null default current_date,
+  protein_target int check (protein_target is null or (protein_target between 40 and 300)),
   created_at timestamptz not null default now()
 );
 
