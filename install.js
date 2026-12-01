@@ -9,7 +9,7 @@
   const dismissed = () => { try { return localStorage.getItem("wl90-install-dismissed") === "1"; } catch (e) { return false; } };
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
   }
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; render(); });
   window.addEventListener("appinstalled", () => { deferred = null; render(); });
@@ -21,7 +21,7 @@
     if (standalone()) return always ? `<div class="installcard ok"><b>✓ Installed</b><span>You're using the app version.</span></div>` : "";
     if (!always && dismissed()) return "";
     const close = always ? "" : `<button class="ix" data-install-dismiss aria-label="Hide">×</button>`;
-    const icon = `<img src="/icons/icon-192.png" alt="" width="44" height="44">`;
+    const icon = `<img src="icons/icon-192.png" alt="" width="44" height="44">`;
     if (deferred) return `<div class="installcard">${icon}<div><b>Install the app</b><span>Opens full screen from your home screen, works offline.</span></div><button class="ib" data-install-go>Install</button>${close}</div>`;
     if (isIOSSafari) return `<div class="installcard">${icon}<div><b>Add to your home screen</b><span>Tap ${shareIcon} Share at the bottom of Safari, then <b>Add to Home Screen</b>.</span></div>${close}</div>`;
     if (isIOS) return `<div class="installcard">${icon}<div><b>Install on iPhone</b><span>Open this page in <b>Safari</b>, tap ${shareIcon} Share, then <b>Add to Home Screen</b>.</span></div>${close}</div>`;

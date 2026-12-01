@@ -135,7 +135,7 @@
     $("authbtn").disabled = true; msg(mode === "up" ? "Creating your account…" : "Logging in…");
     try {
       if (mode === "up") {
-        const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { display_name: name }, emailRedirectTo: location.origin } });
+        const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { display_name: name }, emailRedirectTo: location.origin + location.pathname } });
         if (error) throw error;
         if (!data.session) msg("Check your email to confirm your account, then log in here.");
       } else {

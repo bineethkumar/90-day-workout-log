@@ -1,8 +1,8 @@
 // Service worker: lets the app open instantly and work offline.
 // Bump VERSION whenever app files change so phones pick up the new build.
-const VERSION = "wl90-v3";
-const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/plan.js", "/config.js", "/manifest.json", "/install.js", "/icon.svg",
-  "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png",
+const VERSION = "wl90-v4";
+const SHELL = ["./", "index.html", "styles.css", "app.js", "plan.js", "config.js", "manifest.json", "install.js", "icon.svg",
+  "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"];
 
 self.addEventListener("install", (e) => {
@@ -20,7 +20,7 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(req).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
       return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match("/index.html"))));
+    }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match(new URL("index.html", self.registration.scope).href))));
     return;
   }
   // Fonts and the supabase library: cache first.
