@@ -318,9 +318,9 @@
     const center = p.kind === "rest" ? `<b>Rest</b><span>recover</span>` : D.done ? `<b>100%</b><span>day done</span>` : `<b>${nd}/${it.length}</b><span>done</span>`;
     return `<div class="ring">${ringSVG(frac, 132, 14, D.done || p.kind === "rest" ? "#2fd17a" : null)}<div class="rc">${center}</div></div>
       <div class="hstats">
-        <div class="hs"><div class="ic" style="background:rgba(255,90,31,.15);color:#ff7a1a">${IC.flame}</div><div><b>${stk} day${stk === 1 ? "" : "s"}</b><span>streak</span></div></div>
-        <div class="hs"><div class="ic" style="background:rgba(255,197,61,.14);color:#ffc53d">${IC.bolt}</div><div><b>${D.points || 0}</b><span>points today</span></div></div>
-        <div class="hs"><div class="ic" style="background:rgba(77,141,255,.15);color:#4d8dff">${IC.trophy}</div><div><b>${doneList().length}/${TOTAL}</b><span>sessions</span></div></div>
+        <div class="hs"><div class="ic hot">${IC.flame}</div><div><b>${stk} day${stk === 1 ? "" : "s"}</b><span>streak</span></div></div>
+        <div class="hs"><div class="ic">${IC.bolt}</div><div><b>${D.points || 0}</b><span>points today</span></div></div>
+        <div class="hs"><div class="ic">${IC.trophy}</div><div><b>${doneList().length}/${TOTAL}</b><span>sessions</span></div></div>
       </div>
       <div class="xp"><div class="row"><span><b>Lv ${L.n} ${L.title}</b> · ${pts} XP</span><span>${L.next ? `${L.toNext} to ${L.next}` : "Max level"}</span></div><div class="xpbar"><i style="width:${Math.round(L.frac * 100)}%"></i></div></div>
       <p class="quote">${QUOTES[(cur - 1) % QUOTES.length]}</p>`;

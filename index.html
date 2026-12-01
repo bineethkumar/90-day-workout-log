@@ -11,29 +11,28 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="description" content="Log your 90-day workout plan with friends, earn XP and badges, and compete on the leaderboard.">
 <title>90 Days · Workout Log</title>
-<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
 <link rel="manifest" href="manifest.json">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <div id="auth" hidden>
   <div class="glow" aria-hidden="true"></div>
   <div class="plates" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="authphoto" aria-hidden="true"></div>
   <div class="wrap authwrap">
-    <div class="brand"><img src="icon.svg" alt="">90 Days</div>
-    <div class="big90" aria-hidden="true"><span>90</span></div>
-    <p class="tagline">Ninety days. Your friends. One leaderboard.</p>
+    <div class="brand"><img src="icons/icon-192.png" alt="">90 Days</div>
+    <h1 class="headline">Ninety days.<br><em>Built different.</em></h1>
+    <p class="lede">Log every set, race your friends up the leaderboard, and watch the change happen.</p>
+    <div class="trust"><span><i></i>Built-in timers</span><span><i></i>Live leaderboard</span><span><i></i>Levels &amp; badges</span></div>
     <ul class="feats">
       <li><svg viewBox="0 0 24 24" fill="none" stroke="#ffc53d" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>Built-in timers</li>
       <li><svg viewBox="0 0 24 24" fill="none" stroke="#ff5a1f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3a3 3 0 0 1-3 4M7 5H4a3 3 0 0 0 3 4"/></svg>Compete with friends</li>
       <li><svg viewBox="0 0 24 24" fill="none" stroke="#2fd17a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.6 6.5 19.5l1-6.3L3 8.9 9 8z"/></svg>XP, levels &amp; badges</li>
       <li><svg viewBox="0 0 24 24" fill="none" stroke="#4d8dff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>PR alerts</li>
     </ul>
-    <div data-install-slot></div>
     <div class="glass">
       <div class="seg" role="tablist">
         <button data-mode="in" aria-selected="true">Log in</button>
@@ -62,12 +61,13 @@
         <p class="msg" id="resetmsg" role="status"></p>
       </form>
     </div>
+    <div data-install-slot></div>
   </div>
 </div>
 
 <div id="app" hidden>
   <header class="appbar"><div class="wrap">
-    <img src="icon.svg" alt="">
+    <img src="icons/icon-64.png" alt="">
     <div class="abtitle" id="abtitle"></div>
     <button class="lvlchip" id="lvlchip" data-tab="me" aria-label="Your level"></button>
     <button class="avatar" id="avatar" data-tab="me" aria-label="Your profile"></button>
@@ -89,9 +89,9 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="install.js?v=8"></script>
-<script src="config.js?v=8"></script>
-<script src="plan.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="install.js?v=9"></script>
+<script src="config.js?v=9"></script>
+<script src="plan.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
