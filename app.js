@@ -146,7 +146,43 @@
     $("authbtn").disabled = false;
   });
 
+  // Forgot password: email a reset link that comes back to this page.
+  $("forgot").addEventListener("click", async () => {
+    const email = $("aemail").value.trim();
+    if (!email) { msg("Type your email above, then tap Forgot password again.", true); $("aemail").focus(); return; }
+    $("forgot").disabled = true; msg("Sending a reset link…");
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    $("forgot").disabled = false;
+    if (error) msg(error.message || "Couldn't send the email. Try again in a minute.", true);
+    else msg("Check your email for a link to reset your password. It can take a minute; check spam too.");
+  });
+  let recovering = /type=recovery/.test(location.hash);
+  function showReset() {
+    recovering = true;
+    $("app").hidden = true; $("auth").hidden = false;
+    $("authform").hidden = true; document.querySelector(".seg").hidden = true; $("resetform").hidden = false;
+    $("newpass").focus();
+  }
+  if (recovering) showReset();
+  $("resetform").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const a = $("newpass").value, b = $("newpass2").value, m = $("resetmsg");
+    if (a.length < 6) { m.textContent = "Use at least 6 characters."; m.className = "msg err"; return; }
+    if (a !== b) { m.textContent = "The two passwords don't match."; m.className = "msg err"; return; }
+    $("resetbtn").disabled = true; m.textContent = "Saving…"; m.className = "msg";
+    const { error } = await sb.auth.updateUser({ password: a });
+    $("resetbtn").disabled = false;
+    if (error) { m.textContent = error.message || "Couldn't save. The link may have expired; request a new one."; m.className = "msg err"; return; }
+    recovering = false;
+    history.replaceState(null, "", location.pathname);
+    $("resetform").hidden = true; $("authform").hidden = false; document.querySelector(".seg").hidden = false;
+    const { data } = await sb.auth.getSession();
+    if (data.session) { me = data.session.user; boot(); } else msg("Password updated. Log in with your new password.");
+  });
+
   sb.auth.onAuthStateChange((_ev, session) => {
+    if (_ev === "PASSWORD_RECOVERY") { showReset(); return; }
+    if (recovering) return;
     const u = session && session.user;
     if (u && (!me || me.id !== u.id)) { me = u; boot(); }
     if (!u && me) { me = null; showAuth(); }

@@ -42,6 +42,16 @@
         <input id="apass" type="password" autocomplete="current-password" minlength="6" required>
         <button class="donebtn" id="authbtn" type="submit">Log in</button>
         <p class="msg" id="authmsg" role="status"></p>
+        <button type="button" class="linkbtn" id="forgot">Forgot password?</button>
+      </form>
+      <form id="resetform" hidden novalidate>
+        <h3 style="margin-bottom:6px">Set a new password</h3>
+        <label class="f" for="newpass">New password (at least 6 characters)</label>
+        <input id="newpass" type="password" autocomplete="new-password" minlength="6" required>
+        <label class="f" for="newpass2">Type it again</label>
+        <input id="newpass2" type="password" autocomplete="new-password" minlength="6" required>
+        <button class="donebtn" id="resetbtn" type="submit">Save new password</button>
+        <p class="msg" id="resetmsg" role="status"></p>
       </form>
     </div>
   </div>
