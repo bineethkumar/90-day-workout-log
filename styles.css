@@ -155,3 +155,13 @@ main{padding-bottom:140px}
 .confetti i{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:fall 1.4s ease-in forwards}
 @keyframes fall{to{transform:translateY(105vh) rotate(540deg)}}
 @media(prefers-reduced-motion:reduce){.confetti{display:none}.mk.on i{animation:none}}
+.installcard{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.installcard img{border-radius:10px;display:block}
+.installcard b{display:block;font-weight:600}
+.installcard span{display:block;font-size:14px;color:var(--mut);line-height:1.35}
+.installcard span b{display:inline;color:var(--ink)}
+.installcard.ok{grid-template-columns:1fr}
+.authwrap .installcard{margin-top:20px;margin-bottom:0}
+.ib{border:0;border-radius:99px;background:var(--red);color:#fff;font:700 15px Barlow,sans-serif;min-height:40px;padding:0 16px;cursor:pointer}
+.ix{border:0;background:none;color:var(--mut);font-size:22px;width:36px;height:36px;cursor:pointer}
+@media(display-mode:standalone){.top{padding-top:max(20px,env(safe-area-inset-top,0px))}}

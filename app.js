@@ -16,7 +16,7 @@
   let prof = null;          // profiles row
   let days = {};            // day -> {data, done}
   let weeks = {};           // week -> {weight, waist}
-  let cur = 1, tab = "log", openHow = {}, lbMode = "week", lbRows = null, lbErr = "";
+  let cur = 1, tab = (["log", "board", "how", "me"].includes(new URLSearchParams(location.search).get("tab")) ? new URLSearchParams(location.search).get("tab") : "log"), openHow = {}, lbMode = "week", lbRows = null, lbErr = "";
   let saveState = "saved";  // saved | saving | offline | error
 
   const start = () => parseDate(prof.start_date);
@@ -229,6 +229,7 @@
     const D = days[cur], d = D.data, it = items(cur), nd = it.filter((i) => i.done).length;
     const tn = todayN();
     let h = `<div class="dayhead"><button class="nav" data-go="-1" ${cur <= 1 ? "disabled" : ""} aria-label="Previous day">‹</button><div><div class="dlabel">Day ${cur} · ${fmt(p.date)}${cur === tn ? " · Today" : ""}</div><h2>${p.title}</h2><div style="margin-top:6px"><span class="chip ph${p.phase}">Phase ${p.phase} · ${PH[p.phase]}</span></div></div><button class="nav" data-go="1" ${cur >= 90 ? "disabled" : ""} aria-label="Next day">›</button></div>`;
+    h = `<div data-install-slot></div>` + h;
     if (p.kind === "rest") return h + `<div class="card"><p style="margin:0">Rest and recover. Light stretching or a short walk is fine. Tomorrow starts a new week.</p></div>`;
     // Day progress strip: one mark per exercise.
     h += `<div class="prog card${D.done ? " alldone" : ""}"><div class="ex"><b>${D.done ? "Day complete! +10 points" : `${nd} of ${it.length} done`}</b><span class="tgt">${D.points || 0} pts today</span></div><div class="marks">${it.map((i) => `<span class="mk${i.done ? " on" : ""}" title="${esc(i.label)}"><i>${i.done ? "✓" : ""}</i><small>${esc(short(i.label))}</small></span>`).join("")}</div></div>`;
@@ -298,7 +299,7 @@
   }
 
   function renderMe() {
-    let h = `<h2 style="margin-bottom:10px">Weekly check-in</h2><p class="sub" style="margin:0">Same morning each week, before eating. Waist at the belly button.</p><div class="chart" id="chart"></div>`;
+    let h = `<div data-install-slot data-always></div><h2 style="margin-bottom:10px">Weekly check-in</h2><p class="sub" style="margin:0">Same morning each week, before eating. Waist at the belly button.</p><div class="chart" id="chart"></div>`;
     h += `<div class="card" style="padding-block:6px"><div class="wkrow" style="border:0"><span class="note" style="margin:0">Week</span><span class="note" style="margin:0">Weight (${esc(prof.unit)})</span><span class="note" style="margin:0">Waist (${prof.unit === "kg" ? "cm" : "in"})</span></div>`;
     for (let w = 1; w <= 13; w++) {
       const v = weeks[w] || {}, dt = P((w - 1) * 7 + 1).date;
@@ -337,6 +338,7 @@
       (tab === "log" ? renderLog() : tab === "how" ? renderHow() : tab === "board" ? renderBoard() : renderMe());
     setSave(saveState);
     if (tab === "me") drawChart();
+    if (window.renderInstall) window.renderInstall();
     const c = days[cur];
     if (tab === "log" && c && c.justDone) { c.justDone = false; celebrate(); }
   }
