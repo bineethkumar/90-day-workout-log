@@ -8,6 +8,8 @@ A phone-first workout tracker for a 90-day fat-loss plan, built so a group of fr
 - Per-exercise "done" marks, a day progress strip, and auto-completion when every exercise is ticked
 - Built-in timers: plank hold countdown (fills in seconds), auto rest timer after each set, cardio stopwatch (fills in minutes), guided interval session with beeps and vibration; screen stays awake while a timer runs
 - Installable as an app (PWA): home-screen icon, full-screen launch, offline app shell, Install button on Android/Chrome and Add to Home Screen steps on iPhone
+- XP and 10 levels (Rookie to Mythic), 12 unlockable badges, personal-record alerts with toasts and confetti
+- Dark app-style UI: hero progress ring, week strip, bottom tab bar, chase-the-leader prompts on the leaderboard
 - Exercise how-to drawings, weekly weight/waist check-ins with a chart
 - Leaderboard (this week / all time) with points computed in the database
 

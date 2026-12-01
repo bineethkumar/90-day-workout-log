@@ -221,7 +221,7 @@
         }
       } catch (e) {}
       cur = todayN(); lastToday = cur;
-      render();
+      render(); window.scrollTo(0, 0);
       if (dirty.days.size || dirty.weeks.size || dirty.profile) flush(); else setSave("saved");
     } catch (e) {
       $("main").innerHTML = `<div class="card"><p>Couldn't load your log: ${esc(e.message || e)}</p><button class="ghost" id="retry">Try again</button></div>`;
@@ -229,9 +229,116 @@
     }
   }
 
+  // ---------- levels, badges, toasts ----------
+  const LEVELS = [[0, "Rookie"], [40, "Starter"], [100, "Grinder"], [200, "Iron"], [350, "Steel"], [550, "Titanium"], [800, "Beast"], [1100, "Machine"], [1500, "Legend"], [2000, "Mythic"]];
+  function level(pts) {
+    let i = 0; while (i + 1 < LEVELS.length && pts >= LEVELS[i + 1][0]) i++;
+    const lo = LEVELS[i][0], hi = LEVELS[i + 1] ? LEVELS[i + 1][0] : lo;
+    return { n: i + 1, title: LEVELS[i][1], lo, hi, frac: hi > lo ? (pts - lo) / (hi - lo) : 1, toNext: Math.max(0, hi - pts), next: LEVELS[i + 1] && LEVELS[i + 1][1] };
+  }
+  const doneList = () => Object.keys(days).filter((n) => days[n].done && +n % 7 !== 0).map(Number);
+  function fullWeeks() { let c = 0; for (let w = 0; w < 13; w++) { let k = 0; for (let d = 1; d <= 6; d++) { const n = w * 7 + d; if (days[n] && days[n].done) k++; } if (k === 6) c++; } return c; }
+  function totalPts() { return Object.values(days).reduce((a, d) => a + (d.points || 0), 0) + 15 * fullWeeks(); }
+  function bestStreak() { const set = new Set(doneList()); let b = 0, c = 0; for (let n = 1; n <= 90; n++) { if (n % 7 === 0) continue; if (set.has(n)) { c++; b = Math.max(b, c); } else c = 0; } return b; }
+  const IC = {
+    flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 3 4 4.5 4 8.5a4 4 0 0 1-8 0c0-1.5.6-2.6 1.4-3.4.2 1.4 1 2.4 2.1 2.4-.5-3-.5-5.5.5-7.5z"/><path d="M6.5 14.5a6 6 0 1 0 11 0"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
+    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.6 6.5 19.5l1-6.3L3 8.9 9 8z"/></svg>',
+    trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3a3 3 0 0 1-3 4M7 5H4a3 3 0 0 0 3 4"/></svg>',
+    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>',
+    leaf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15"/><path d="M5 19l7-7"/></svg>',
+    flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+    crown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>'
+  };
+  function badgeList() {
+    const dl = doneList(), pts = totalPts(), bs = bestStreak();
+    const anySet = Object.values(days).some((d) => d.data && d.data.sets && Object.values(d.data.sets).some((a) => (a || []).some((x) => x && x.r)));
+    const anyPR = Object.values(days).some((d) => d.data && d.data.pr && Object.keys(d.data.pr).length);
+    const plank60 = Object.values(days).some((d) => ((d.data && d.data.sets && d.data.sets["Forearm plank"]) || []).some((x) => x && +x.r >= 60));
+    const allHab = Object.values(days).some((d) => d.data && d.data.hab && HAB.every(([k]) => d.data.hab[k]));
+    return [
+      { id: "first", name: "First rep", desc: "Log your first set", ic: "check", c: "#2fd17a", got: anySet },
+      { id: "day1", name: "Day one", desc: "Finish a training day", ic: "flag", c: "#ff5a1f", got: dl.length >= 1 },
+      { id: "s3", name: "On fire", desc: "3-day streak", ic: "flame", c: "#ff7a1a", got: bs >= 3 },
+      { id: "s7", name: "Unstoppable", desc: "6-day streak (a full week)", ic: "flame", c: "#ff2d55", got: bs >= 6 },
+      { id: "wk", name: "Full week", desc: "All 6 training days in a week", ic: "star", c: "#ffc53d", got: fullWeeks() >= 1 },
+      { id: "pr", name: "PR crusher", desc: "Beat a personal record", ic: "up", c: "#4d8dff", got: anyPR },
+      { id: "plank", name: "Iron core", desc: "Hold a 60s plank", ic: "clock", c: "#2fd17a", got: plank60 },
+      { id: "hab", name: "Clean day", desc: "All 4 habits in one day", ic: "leaf", c: "#2fd17a", got: allHab },
+      { id: "p100", name: "Century", desc: "Earn 100 points", ic: "bolt", c: "#ffc53d", got: pts >= 100 },
+      { id: "p500", name: "Heavy hitter", desc: "Earn 500 points", ic: "bolt", c: "#ff5a1f", got: pts >= 500 },
+      { id: "half", name: "Halfway", desc: "Reach day 45 with 30 sessions", ic: "trophy", c: "#4d8dff", got: dl.length >= 30 },
+      { id: "done90", name: "90 Club", desc: "Finish 70 sessions", ic: "crown", c: "#ffc53d", got: dl.length >= 70 }
+    ];
+  }
+  let seenBadges = null, lastLevel = null;
+  function checkUnlocks() {
+    if (!me) return;
+    const key = "wl90-badges-" + me.id, got = badgeList().filter((b) => b.got).map((b) => b.id);
+    if (seenBadges === null) { try { seenBadges = new Set(JSON.parse(localStorage.getItem(key) || "null") || got); } catch (e) { seenBadges = new Set(got); } }
+    got.forEach((id) => { if (!seenBadges.has(id)) { seenBadges.add(id); const b = badgeList().find((x) => x.id === id); toast("Badge unlocked: " + b.name, b.desc, b.ic, b.c); celebrate(); } });
+    try { localStorage.setItem(key, JSON.stringify([...seenBadges])); } catch (e) {}
+    const lv = level(totalPts()).n;
+    if (lastLevel !== null && lv > lastLevel) { const L = level(totalPts()); toast(`Level ${L.n}: ${L.title}!`, "You levelled up. Keep stacking points.", "star", "#ffc53d"); celebrate(); }
+    lastLevel = lv;
+  }
+  function toast(title, text, ic, color) {
+    const box = $("toasts"); if (!box) return;
+    const el = document.createElement("div"); el.className = "toast";
+    el.innerHTML = `<div class="ti" style="--c:${color || "var(--hot)"};color:#0b0c0e">${IC[ic] || IC.star}</div><div><b>${esc(title)}</b><span>${esc(text)}</span></div>`;
+    box.appendChild(el); buzz([30, 40, 30]);
+    setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 320); }, 3200);
+  }
+  // Personal record: best weight x reps (or best reps/seconds for bodyweight) beats every earlier day.
+  function setScore(ex, x) { if (!x) return 0; const r = parseFloat(x.r) || 0, w = parseFloat(x.w) || 0; return BW.has(ex) ? r : (w > 0 ? w * (1 + r / 30) : 0); }
+  function checkPR(ex, i) {
+    const d = days[cur] && days[cur].data; if (!d || !d.sets || !d.sets[ex]) return;
+    const x = d.sets[ex][i], sc = setScore(ex, x); if (!sc) return;
+    let best = 0; for (let k = 1; k < cur; k++) { const a = days[k] && days[k].data && days[k].data.sets && days[k].data.sets[ex]; (a || []).forEach((y) => { best = Math.max(best, setScore(ex, y)); }); }
+    if (best > 0 && sc > best && !(d.pr && d.pr[ex])) {
+      d.pr = d.pr || {}; d.pr[ex] = true; markDirty("day", cur);
+      toast("New PR! " + ex, BW.has(ex) ? `${x.r} ${/plank/i.test(ex) ? "seconds" : "reps"}, your best yet` : `${x.w} ${prof.unit} × ${x.r}, your best yet`, "up", "#4d8dff"); celebrate();
+    }
+  }
+  const QUOTES = ["Small sets, every day. That's the whole secret.", "You don't have to feel like it. Just start the warm-up.", "Beat last time by one rep. That's a win.", "Consistency beats intensity. Show up.", "Your future self is watching. Make it proud.", "Sweat now, flex in February.", "Rest is training too. Sleep like it matters.", "One more set than yesterday.", "The streak is the reward.", "Protein, water, steps. Then the gym.", "Discipline is remembering what you want.", "Ninety days goes fast. Make them count."];
+  const initials = (n) => String(n || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const avColor = (id) => { const c = ["#ff5a1f", "#4d8dff", "#2fd17a", "#ffc53d", "#ff2d55", "#a970ff", "#19c3c3"]; let h = 0; String(id).split("").forEach((ch) => h = (h * 31 + ch.charCodeAt(0)) >>> 0); return c[h % c.length]; };
+
   // ---------- rendering ----------
-  function renderTop() {
-    if (!prof) return;
+  function ringSVG(frac, size, stroke, color) {
+    const r = (size - stroke) / 2, C = 2 * Math.PI * r;
+    return `<svg viewBox="0 0 ${size} ${size}"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a1a"/><stop offset="1" stop-color="#ff2d55"/></linearGradient></defs><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#252930" stroke-width="${stroke}"/><circle class="arc" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color || "url(#rg)"}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - Math.max(0, Math.min(1, frac)))}"/></svg>`;
+  }
+  function heroHTML() {
+    const p = P(cur), it = items(cur), nd = it.filter((i) => i.done).length, D = days[cur] || {};
+    const tn = todayN(), pts = totalPts(), L = level(pts), stk = streak(doneList(), tn);
+    const frac = p.kind === "rest" ? 1 : it.length ? nd / it.length : 0;
+    const center = p.kind === "rest" ? `<b>Rest</b><span>recover</span>` : D.done ? `<b>100%</b><span>day done</span>` : `<b>${nd}/${it.length}</b><span>done</span>`;
+    return `<div class="ring">${ringSVG(frac, 132, 14, D.done || p.kind === "rest" ? "#2fd17a" : null)}<div class="rc">${center}</div></div>
+      <div class="hstats">
+        <div class="hs"><div class="ic" style="background:rgba(255,90,31,.15);color:#ff7a1a">${IC.flame}</div><div><b>${stk} day${stk === 1 ? "" : "s"}</b><span>streak</span></div></div>
+        <div class="hs"><div class="ic" style="background:rgba(255,197,61,.14);color:#ffc53d">${IC.bolt}</div><div><b>${D.points || 0}</b><span>points today</span></div></div>
+        <div class="hs"><div class="ic" style="background:rgba(77,141,255,.15);color:#4d8dff">${IC.trophy}</div><div><b>${doneList().length}/${TOTAL}</b><span>sessions</span></div></div>
+      </div>
+      <div class="xp"><div class="row"><span><b>Lv ${L.n} ${L.title}</b> · ${pts} XP</span><span>${L.next ? `${L.toNext} to ${L.next}` : "Max level"}</span></div><div class="xpbar"><i style="width:${Math.round(L.frac * 100)}%"></i></div></div>
+      <p class="quote">${QUOTES[(cur - 1) % QUOTES.length]}</p>`;
+  }
+  function weekHTML() {
+    const tn = todayN(), w0 = Math.floor((cur - 1) / 7) * 7;
+    let h = "";
+    for (let k = 1; k <= 7; k++) {
+      const n = w0 + k; if (n > 90) { h += "<span></span>"; continue; }
+      const q = P(n), d = days[n], cls = ["wd"];
+      if (q.kind === "rest") cls.push("rest");
+      if (d && d.done) cls.push("done"); else if (d && items(n).some((i) => i.done || i.filled)) cls.push("part");
+      if (n === cur) cls.push("sel"); if (n === tn) cls.push("today");
+      h += `<button class="${cls.join(" ")}" style="--c:${PC[q.phase]}" data-day="${n}" aria-label="Day ${n}, ${fmt(q.date)}"><small>${fmt(q.date, { weekday: "short" }).slice(0, 2)}</small><b>${q.date.getDate()}</b><i></i></button>`;
+    }
+    return h;
+  }
+  function boardHTML() {
     const tn = todayN();
     let h = "<span></span>"; for (let w = 1; w <= 13; w++) h += `<span class="wk">${w % 2 ? w : ""}</span>`;
     for (let r = 0; r < 7; r++) {
@@ -248,11 +355,20 @@
         h += `<button class="${cls.join(" ")}" style="--c:${PC[q.phase]}" data-day="${n}" aria-label="Day ${n}, ${fmt(q.date)}, ${q.title}${d && d.done ? ", done" : ""}"></button>`;
       }
     }
-    $("board").innerHTML = h;
-    const done = Object.entries(days).filter(([n, d]) => d.done && +n % 7 !== 0).length;
-    const pts = Object.values(days).reduce((a, d) => a + (d.points || 0), 0);
-    $("stats").innerHTML = `<div class="stat"><b>${done}/${TOTAL}</b><span>sessions</span></div><div class="stat"><b>${streak(Object.keys(days).filter((n) => days[n].done).map(Number), tn)}</b><span>streak</span></div><div class="stat"><b>${pts}</b><span>points</span></div>`;
-    $("sub").textContent = `Hi ${prof.display_name} · Day ${tn} of 90 · Phase ${P(tn).phase}: ${PH[P(tn).phase]}`;
+    return h;
+  }
+  let boardOpen = false;
+  function renderTop() {
+    if (!prof) return;
+    const tn = todayN(), L = level(totalPts());
+    $("abtitle").innerHTML = `<b>Day ${tn} of 90</b><span>Phase ${P(tn).phase} · ${PH[P(tn).phase]}</span>`;
+    $("lvlchip").innerHTML = `${IC.star.replace("<svg", '<svg width="14" height="14"')}Lv ${L.n}`;
+    $("avatar").textContent = initials(prof.display_name);
+    const hero = $("hero"); if (hero) hero.innerHTML = heroHTML();
+    const wk = $("week"); if (wk) wk.innerHTML = weekHTML();
+    const bd = $("board"); if (bd) bd.innerHTML = boardHTML();
+    const bs = $("b90count"); if (bs) bs.textContent = `${doneList().length} of ${TOTAL} sessions`;
+    checkUnlocks();
   }
   function streak(doneDays, tn) {
     const set = new Set(doneDays); let s = 0;
@@ -264,8 +380,9 @@
     const p = P(cur); days[cur] = days[cur] || { data: {}, done: false };
     const D = days[cur], d = D.data, it = items(cur), nd = it.filter((i) => i.done).length;
     const tn = todayN();
-    let h = `<div class="dayhead"><button class="nav" data-go="-1" ${cur <= 1 ? "disabled" : ""} aria-label="Previous day">‹</button><div><div class="dlabel">Day ${cur} · ${fmt(p.date)}${cur === tn ? " · Today" : ""}</div><h2>${p.title}</h2><div style="margin-top:6px"><span class="chip ph${p.phase}">Phase ${p.phase} · ${PH[p.phase]}</span></div></div><button class="nav" data-go="1" ${cur >= 90 ? "disabled" : ""} aria-label="Next day">›</button></div>`;
-    h = `<div data-install-slot></div>` + h;
+    let h = `<div data-install-slot></div><section class="hero" id="hero">${heroHTML()}</section><div class="week" id="week">${weekHTML()}</div>`;
+    h += `<details class="b90"${boardOpen ? " open" : ""}><summary>90-day board <span id="b90count">${doneList().length} of ${TOTAL} sessions</span></summary><div class="board" id="board" aria-label="90-day progress board">${boardHTML()}</div><div class="legend"><span><i style="background:var(--p1)"></i>Rebuild 1–30</span><span><i style="background:var(--p2)"></i>Build 31–60</span><span><i style="background:var(--p3)"></i>Push 61–90</span></div></details>`;
+    h += `<div class="dayhead"><div><div class="dlabel">Day ${cur} · ${fmt(p.date)}${cur === tn ? " · Today" : ""}</div><h2>${p.title}</h2><span class="chip ph${p.phase}">Phase ${p.phase} · ${PH[p.phase]}</span></div><div class="navs"><button class="nav" data-go="-1" ${cur <= 1 ? "disabled" : ""} aria-label="Previous day">‹</button><button class="nav" data-go="1" ${cur >= 90 ? "disabled" : ""} aria-label="Next day">›</button></div></div>`;
     if (p.kind === "rest") return h + `<div class="card"><p style="margin:0">Rest and recover. Light stretching or a short walk is fine. Tomorrow starts a new week.</p></div>`;
     // Day progress strip: one mark per exercise.
     h += `<div class="prog card${D.done ? " alldone" : ""}"><div class="ex"><b>${D.done ? "Day complete! +10 points" : `${nd} of ${it.length} done`}</b><span class="tgt">${D.points || 0} pts today</span></div><div class="marks">${it.map((i) => `<span class="mk${i.done ? " on" : ""}" title="${esc(i.label)}"><i>${i.done ? "✓" : ""}</i><small>${esc(short(i.label))}</small></span>`).join("")}</div></div>`;
@@ -288,7 +405,7 @@
       h += `</div><button class="how" data-how="${esc(l.e)}">${openHow[l.e] ? "Hide how-to" : "How to do it"}</button>${openHow[l.e] ? howTo(l.e) : ""}</div>`;
     });
     if (p.kind === "strength") h += cardioCard(p, d, it);
-    h += `<div class="card"><h3 style="margin-bottom:10px">Daily habits <span class="tgt">+2 pts each</span></h3><div class="habits">${HAB.map(([k, t]) => `<button class="hb" data-h="${k}" aria-pressed="${!!(d.hab && d.hab[k])}">${d.hab && d.hab[k] ? "✓ " : ""}${t}</button>`).join("")}</div>`;
+    h += `<div class="card"><div class="ex" style="margin-bottom:10px"><h3>Daily habits</h3><span class="tgt">+2 pts each</span></div><div class="habits">${HAB.map(([k, t]) => `<button class="hb" data-h="${k}" aria-pressed="${!!(d.hab && d.hab[k])}">${d.hab && d.hab[k] ? "✓ " : ""}${t}</button>`).join("")}</div>`;
     h += `<label class="f" for="notes" style="margin-top:12px">Notes (energy, sleep, anything that felt off)</label><textarea id="notes" data-f="n">${esc(d.notes)}</textarea></div>`;
     h += `<button class="donebtn${D.done ? " is" : ""}" data-done>${D.done ? "✓ Day " + cur + " done" : "Finish day " + cur}</button>`;
     return h;
@@ -296,7 +413,7 @@
   const short = (s) => ({ "Goblet squat": "Squat", "Push-ups": "Push-ups", "Dumbbell row": "Row", "Forearm plank": "Plank", "Romanian deadlift": "RDL", "Shoulder press": "Press", "Lat pulldown": "Pulldown", "Dead bug": "Dead bug", "Lying leg raise": "Leg raise" }[s] || s);
   function cardioCard(p, d, it) {
     const c = d.cardio || {}, item = it.find((i) => i.key === "__cardio");
-    return `<div class="card excard${item.done ? " isdone" : ""}"><div class="ex"><h3>${p.kind === "strength" ? "Finisher" : "Cardio"}</h3><button class="tick${item.done ? " on" : ""}" data-tick="__cardio" aria-pressed="${item.done}">${item.done ? "✓ Done" : "Mark done"}</button></div><div class="last">${p.cardio}</div>${/fast/.test(p.cardio) ? `<button class="bigplay" data-cardio="intervals">▶ Start guided intervals <small>26 min · beeps when to go fast</small></button>` : `<button class="bigplay" data-cardio="stopwatch">▶ Start ${p.kind === "strength" ? "finisher" : "cardio"} timer <small>Stop it and your minutes fill in</small></button>`}<div class="row2"><div><label class="f" for="cmin">Minutes</label><input id="cmin" data-f="c" data-k="min" inputmode="numeric" value="${esc(c.min)}"></div><div><label class="f" for="cinc">Incline or level</label><input id="cinc" data-f="c" data-k="inc" inputmode="decimal" value="${esc(c.inc)}"></div></div><button class="how" data-how="Incline walk">${openHow["Incline walk"] ? "Hide how-to" : "How to do it"}</button>${openHow["Incline walk"] ? howTo("Incline walk") : ""}</div>`;
+    return `<div class="card excard${item.done ? " isdone" : ""}"><div class="ex"><h3>${p.kind === "strength" ? "Finisher" : "Cardio"}</h3><button class="tick${item.done ? " on" : ""}" data-tick="__cardio" aria-pressed="${item.done}">${item.done ? "✓ Done" : "Mark done"}</button></div><div class="last">${p.cardio}</div>${/fast/.test(p.cardio) ? `<button class="bigplay" data-cardio="intervals"><span>Start guided intervals<small>26 min · beeps when to go fast</small></span></button>` : `<button class="bigplay" data-cardio="stopwatch"><span>Start ${p.kind === "strength" ? "finisher" : "cardio"} timer<small>Stop it and your minutes fill in</small></span></button>`}<div class="row2"><div><label class="f" for="cmin">Minutes</label><input id="cmin" data-f="c" data-k="min" inputmode="numeric" value="${esc(c.min)}"></div><div><label class="f" for="cinc">Incline or level</label><input id="cinc" data-f="c" data-k="inc" inputmode="decimal" value="${esc(c.inc)}"></div></div><button class="how" data-how="Incline walk">${openHow["Incline walk"] ? "Hide how-to" : "How to do it"}</button>${openHow["Incline walk"] ? howTo("Incline walk") : ""}</div>`;
   }
   function lastFor(e, n) {
     for (let k = n - 1; k >= 1; k--) { const s = days[k] && days[k].data && days[k].data.sets && days[k].data.sets[e]; if (s && s.some((x) => x && (x.w || x.r))) return s; }
@@ -322,26 +439,33 @@
       const tn = Math.min(90, Math.max(1, Math.round((t - s) / 864e5) + 1));
       return Object.assign({}, r, { streak: streak(r.done_days || [], tn), score: lbMode === "week" ? r.week_points : r.total_points });
     }).sort((a, b) => b.score - a.score || b.sessions - a.sessions || a.display_name.localeCompare(b.display_name));
-    let h = `<div class="ex" style="margin-bottom:12px"><h2>Leaderboard</h2><div class="seg" style="margin:0;min-width:200px"><button data-lb="week" aria-selected="${lbMode === "week"}">This week</button><button data-lb="all" aria-selected="${lbMode === "all"}">All time</button></div></div>`;
-    if (rows.length < 2) h += `<div class="card">You're the only one here so far. Send your friends the link to this site so they can sign up and compete.</div>`;
+    let h = `<div class="lbhead"><h2>Leaderboard</h2><div class="seg" style="margin:0;min-width:210px"><button data-lb="week" aria-selected="${lbMode === "week"}">This week</button><button data-lb="all" aria-selected="${lbMode === "all"}">All time</button></div></div>`;
+    const myI = rows.findIndex((r) => r.user_id === me.id);
+    if (rows.length < 2) h += `<div class="chase">${IC.trophy.replace("<svg", '<svg width="22" height="22"')}<div>You're the only one here so far. <b>Send your friends the link</b> so they can sign up and compete.</div></div>`;
+    else if (myI === 0) h += `<div class="chase">${IC.crown.replace("<svg", '<svg width="22" height="22"')}<div><b>You're #1.</b> ${rows[1].score < rows[0].score ? `${rows[0].score - rows[1].score} pts ahead of ${esc(rows[1].display_name)}. Don't slow down.` : "Tied at the top. Log a set to break it."}</div></div>`;
+    else if (myI > 0) h += `<div class="chase">${IC.up.replace("<svg", '<svg width="22" height="22"')}<div><b>${rows[myI - 1].score - rows[myI].score + 1} pts</b> to pass ${esc(rows[myI - 1].display_name)} for #${myI}. One more session does it.</div></div>`;
     const top = rows.slice(0, 3);
     if (top.length >= 2) {
-      const order = [top[1], top[0], top[2]].filter(Boolean), H = { 0: 120, 1: 88, 2: 66 }, C = ["var(--p2)", "var(--red)", "var(--p3)"];
-      h += `<div class="podium">${order.map((r) => { const i = rows.indexOf(r); return `<div class="pod"><div class="nm">${esc(r.display_name)}</div><div class="pp">${r.score} pts</div><div class="bar" style="height:${H[i]}px;background:${i === 0 ? "var(--red)" : i === 1 ? "var(--p3)" : "var(--p1)"}">${i + 1}</div></div>`; }).join("")}</div>`;
+      const order = [top[1], top[0], top[2]].filter(Boolean), H = [128, 92, 70], C = ["#ff5a1f", "#4d8dff", "#2fd17a"];
+      h += `<div class="podium">${order.map((r) => { const i = rows.indexOf(r); return `<div class="pod" style="--c:${C[i]}"><div class="pav">${esc(initials(r.display_name))}</div><div class="nm">${esc(r.display_name)}</div><div class="pp">${r.score} pts</div><div class="bar" style="height:${H[i]}px">${i + 1}</div></div>`; }).join("")}</div>`;
     }
-    h += `<div class="card" style="padding-block:4px"><ol class="lb">${rows.map((r, i) => `<li class="${r.user_id === me.id ? "me" : ""}"><span class="rank">${i + 1}</span><div><div class="lbname">${esc(r.display_name)}${r.user_id === me.id ? " (you)" : ""}</div><div class="lbmeta">${r.sessions} sessions · ${r.streak} streak${r.full_weeks ? ` · ${r.full_weeks} full wk` : ""}${r.weight_pct != null ? ` · ${r.weight_pct > 0 ? "−" : "+"}${Math.abs(r.weight_pct)}% weight` : ""}</div></div><div class="pts">${r.score}<small>${lbMode === "week" ? "this week" : "points"}</small></div></li>`).join("")}</ol></div>`;
+    h += `<div class="card" style="padding-block:6px"><ol class="lb">${rows.map((r, i) => { const L = level(r.total_points); return `<li class="${r.user_id === me.id ? "me" : ""}"><span class="rank">${i + 1}</span><span class="lav" style="background:${avColor(r.user_id)}">${esc(initials(r.display_name))}</span><div><div class="lbname">${esc(r.display_name)}${r.user_id === me.id ? " (you)" : ""}</div><div class="lbmeta"><b>Lv ${L.n} ${L.title}</b> · ${r.streak} streak · ${r.sessions} sessions${r.weight_pct != null ? ` · ${r.weight_pct > 0 ? "−" : "+"}${Math.abs(r.weight_pct)}%` : ""}</div></div><div class="pts">${r.score}<small>${lbMode === "week" ? "this week" : "points"}</small></div></li>`; }).join("")}</ol></div>`;
     h += `<div class="card"><h3 style="margin-bottom:6px">How points work</h3><ul class="rules"><li>10 for finishing a training day</li><li>1 per set logged (up to 16 a day)</li><li>3 for logging cardio minutes</li><li>2 per daily habit ticked</li><li>15 bonus for every full week (all 6 training days)</li></ul><p class="note">"This week" counts Monday to today. Weight change only shows for friends who switch it on in Me.</p><button class="ghost" data-refresh style="margin-top:8px">Refresh</button></div>`;
     return h;
   }
 
   function renderMe() {
-    let h = `<div data-install-slot data-always></div><h2 style="margin-bottom:10px">Weekly check-in</h2><p class="sub" style="margin:0">Same morning each week, before eating. Waist at the belly button.</p><div class="chart" id="chart"></div>`;
+    const L = level(totalPts()), bl = badgeList(), gotN = bl.filter((b) => b.got).length;
+    let h = `<div class="profile"><span class="avatar">${esc(initials(prof.display_name))}</span><div><h2>${esc(prof.display_name)}</h2><div class="sub" style="margin:2px 0 0">Lv ${L.n} ${L.title} · ${totalPts()} XP · best streak ${bestStreak()}</div></div></div>`;
+    h += `<div class="card"><div class="xp"><div class="row"><span><b>Level ${L.n} · ${L.title}</b></span><span>${L.next ? `${L.toNext} XP to ${L.next}` : "Max level"}</span></div><div class="xpbar"><i style="width:${Math.round(L.frac * 100)}%"></i></div></div></div>`;
+    h += `<div class="card"><div class="ex" style="margin-bottom:12px"><h3>Badges</h3><span class="tgt">${gotN} of ${bl.length}</span></div><div class="badges">${bl.map((b) => `<div class="bdg${b.got ? " got" : ""}" style="--c:${b.c}" title="${esc(b.desc)}"><div class="bi" style="color:${b.got ? b.c : "var(--mut)"}">${IC[b.ic]}</div>${esc(b.name)}</div>`).join("")}</div></div>`;
+    h += `<div data-install-slot data-always></div><h2 style="margin:18px 0 6px">Weekly check-in</h2><p class="sub" style="margin:0">Same morning each week, before eating. Waist at the belly button.</p><div class="chart" id="chart"></div>`;
     h += `<div class="card" style="padding-block:6px"><div class="wkrow" style="border:0"><span class="note" style="margin:0">Week</span><span class="note" style="margin:0">Weight (${esc(prof.unit)})</span><span class="note" style="margin:0">Waist (${prof.unit === "kg" ? "cm" : "in"})</span></div>`;
     for (let w = 1; w <= 13; w++) {
       const v = weeks[w] || {}, dt = P((w - 1) * 7 + 1).date;
       h += `<div class="wkrow"><div class="w"><b>Week ${w}</b>${fmt(dt, { month: "short", day: "numeric" })}</div><input data-f="wk" data-i="${w}" data-k="weight" inputmode="decimal" value="${esc(v.weight)}" aria-label="Week ${w} weight"><input data-f="wk" data-i="${w}" data-k="waist" inputmode="decimal" value="${esc(v.waist)}" aria-label="Week ${w} waist"></div>`;
     }
-    h += `</div><h2 style="margin:22px 0 10px">Profile</h2><div class="card">`;
+    h += `</div><h2 style="margin:22px 0 10px">Settings</h2><div class="card">`;
     h += `<label class="f" for="pname">Name on the leaderboard</label><input id="pname" data-f="p" data-k="display_name" maxlength="30" value="${esc(prof.display_name)}">`;
     h += `<label class="f" for="pstart" style="margin-top:10px">Day 1 of your 90 days</label><input id="pstart" type="date" data-f="p" data-k="start_date" value="${esc(prof.start_date)}">`;
     h += `<div class="toggle" style="margin-top:12px"><span>Units</span><div class="seg" style="margin:0;min-width:140px"><button data-unit="kg" aria-selected="${prof.unit === "kg"}">kg</button><button data-unit="lb" aria-selected="${prof.unit === "lb"}">lb</button></div></div>`;
@@ -375,13 +499,15 @@
     setSave(saveState);
     if (tab === "me") drawChart();
     if (window.renderInstall) window.renderInstall();
+    const det = document.querySelector("details.b90"); if (det) det.addEventListener("toggle", () => { boardOpen = det.open; });
+    checkUnlocks();
     const c = days[cur];
-    if (tab === "log" && c && c.justDone) { c.justDone = false; celebrate(); }
+    if (tab === "log" && c && c.justDone) { c.justDone = false; celebrate(); toast(`Day ${cur} complete!`, "+10 points. That's how it's done.", "check", "#2fd17a"); }
   }
   function celebrate() {
     const el = document.createElement("div"); el.className = "confetti"; el.setAttribute("aria-hidden", "true");
-    const cols = ["var(--p1)", "var(--p2)", "var(--p3)", "var(--red)"];
-    el.innerHTML = Array.from({ length: 40 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${cols[i % 4]};animation-delay:${(i % 10) * 40}ms"></i>`).join("");
+    const cols = ["#2fd17a", "#ffc53d", "#4d8dff", "#ff5a1f", "#ff2d55"];
+    el.innerHTML = Array.from({ length: 60 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${cols[i % 5]};animation-delay:${(i % 10) * 40}ms"></i>`).join("");
     document.body.appendChild(el); setTimeout(() => el.remove(), 1600);
   }
 
@@ -401,7 +527,7 @@
     });
     const btn = document.querySelector("[data-done]");
     if (btn) { btn.classList.toggle("is", !!D.done); btn.textContent = D.done ? "✓ Day " + cur + " done" : "Finish day " + cur; }
-    if (D.justDone) { D.justDone = false; celebrate(); }
+    if (D.justDone) { D.justDone = false; celebrate(); toast(`Day ${cur} complete!`, "+10 points. That's how it's done.", "check", "#2fd17a"); }
     renderTop();
   }
 
@@ -482,7 +608,7 @@
   function writeSet(n, ex, i, secs) {
     const D = days[n] = days[n] || { data: {}, done: false }, d = D.data;
     d.sets = d.sets || {}; const a = d.sets[ex] = d.sets[ex] || []; for (let k = 0; k <= i; k++) a[k] = a[k] || {};
-    a[i].r = String(secs); syncDone(n); markDirty("day", n); if (tab === "log" && cur === n) render();
+    a[i].r = String(secs); syncDone(n); markDirty("day", n); if (n === cur) checkPR(ex, i); if (tab === "log" && cur === n) render();
   }
   function writeCardio(n, min) {
     const D = days[n] = days[n] || { data: {}, done: false }, d = D.data;
@@ -501,6 +627,7 @@
   // Rest timer starts by itself when a set's reps are filled in.
   document.addEventListener("change", (e) => {
     const t = e.target;
+    if (t.dataset.f === "s" && t.value.trim()) checkPR(t.dataset.x, +t.dataset.i);
     if (t.dataset.f === "s" && t.dataset.k === "r" && t.value.trim() && autoRest() && (!T || T.type === "rest")) startTimer({ type: "rest", label: "Rest", secs: REST() });
   });
 
@@ -529,18 +656,18 @@
   document.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b || !prof) return;
     const D = () => (days[cur] = days[cur] || { data: {}, done: false });
-    if (b.dataset.tab) { tab = b.dataset.tab; if (tab === "board") lbRows = null; render(); window.scrollTo({ top: document.querySelector(".tabs").offsetTop }); }
+    if (b.dataset.tab) { tab = b.dataset.tab; if (tab === "board") lbRows = null; render(); window.scrollTo({ top: 0 }); }
     else if (b.dataset.day) { cur = +b.dataset.day; tab = "log"; render(); }
     else if (b.dataset.go) { cur = Math.min(90, Math.max(1, cur + +b.dataset.go)); render(); }
     else if (b.dataset.how) { openHow[b.dataset.how] = !openHow[b.dataset.how]; render(); }
     else if (b.dataset.tick) {
-      const d = D().data; d.ex = d.ex || {}; const k = b.dataset.tick;
+      buzz(15); const d = D().data; d.ex = d.ex || {}; const k = b.dataset.tick;
       const it = items(cur).find((i) => i.key === k);
       d.ex[k] = !(it && it.done);
       if (!d.ex[k] && k !== "__cardio") { /* unticking keeps typed sets; only manual flag cleared */ }
       syncDone(cur); markDirty("day", cur); render();
     }
-    else if (b.dataset.h) { const d = D().data; d.hab = d.hab || {}; d.hab[b.dataset.h] = !d.hab[b.dataset.h]; markDirty("day", cur); render(); }
+    else if (b.dataset.h) { buzz(10); const d = D().data; d.hab = d.hab || {}; d.hab[b.dataset.h] = !d.hab[b.dataset.h]; markDirty("day", cur); render(); }
     else if (b.hasAttribute("data-done")) {
       const x = D(); x.done = !x.done; x.manual = x.done; x.data.manual = x.done; if (x.done) x.justDone = true; markDirty("day", cur); render();
     }

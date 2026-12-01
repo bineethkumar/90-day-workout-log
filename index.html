@@ -3,30 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111312" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0b0c0e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Workout Log">
+<meta name="apple-mobile-web-app-title" content="90 Days">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="description" content="Log your 90-day workout plan with friends and compete on the leaderboard.">
-<title>90-Day Workout Log</title>
+<meta name="description" content="Log your 90-day workout plan with friends, earn XP and badges, and compete on the leaderboard.">
+<title>90 Days · Workout Log</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
 <link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 <div id="auth" hidden>
+  <div class="glow" aria-hidden="true"></div>
+  <div class="plates" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="wrap authwrap">
-    <h1>90-Day Workout Log</h1>
-    <p class="sub">Train for 90 days with your friends. Log every set, earn points, climb the board.</p>
-    <div class="plates" aria-hidden="true"><i style="--c:var(--p1)"></i><i style="--c:var(--p2)"></i><i style="--c:var(--p3)"></i><i style="--c:var(--red)"></i></div>
-    <div class="install" data-install-slot></div>
-    <div class="card">
+    <div class="brand"><img src="icon.svg" alt="">90 Days</div>
+    <div class="big90" aria-hidden="true"><span>90</span></div>
+    <p class="tagline">Ninety days. Your friends. One leaderboard.</p>
+    <ul class="feats">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="#ffc53d" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>Built-in timers</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="#ff5a1f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3a3 3 0 0 1-3 4M7 5H4a3 3 0 0 0 3 4"/></svg>Compete with friends</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="#2fd17a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.6 6.5 19.5l1-6.3L3 8.9 9 8z"/></svg>XP, levels &amp; badges</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="#4d8dff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>PR alerts</li>
+    </ul>
+    <div data-install-slot></div>
+    <div class="glass">
       <div class="seg" role="tablist">
         <button data-mode="in" aria-selected="true">Log in</button>
         <button data-mode="up" aria-selected="false">Sign up</button>
@@ -34,12 +42,12 @@
       <form id="authform" novalidate>
         <div id="namefield" hidden>
           <label class="f" for="aname">Your name (shown on the leaderboard)</label>
-          <input id="aname" maxlength="30" autocomplete="nickname">
+          <input id="aname" maxlength="30" autocomplete="nickname" placeholder="e.g. Bineeth">
         </div>
         <label class="f" for="aemail">Email</label>
-        <input id="aemail" type="email" autocomplete="email" required>
+        <input id="aemail" type="email" autocomplete="email" placeholder="you@example.com" required>
         <label class="f" for="apass">Password</label>
-        <input id="apass" type="password" autocomplete="current-password" minlength="6" required>
+        <input id="apass" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters" required>
         <button class="donebtn" id="authbtn" type="submit">Log in</button>
         <p class="msg" id="authmsg" role="status"></p>
         <button type="button" class="linkbtn" id="forgot">Forgot password?</button>
@@ -58,22 +66,21 @@
 </div>
 
 <div id="app" hidden>
-  <div class="wrap top">
-    <div class="toprow">
-      <div><h1>90-Day Workout Log</h1><div class="sub" id="sub"></div></div>
-      <div class="stats" id="stats"></div>
-    </div>
-    <div class="board" id="board" aria-label="90-day progress board"></div>
-    <div class="legend"><span><i style="background:var(--p1)"></i>Rebuild 1–30</span><span><i style="background:var(--p2)"></i>Build 31–60</span><span><i style="background:var(--p3)"></i>Push 61–90</span><span>Dashed: rest day</span></div>
-  </div>
-  <nav class="tabs"><div class="wrap" role="tablist">
-    <button class="tab" role="tab" data-tab="log" aria-selected="true">Log</button>
-    <button class="tab" role="tab" data-tab="board" aria-selected="false">Board</button>
-    <button class="tab" role="tab" data-tab="how" aria-selected="false">Exercises</button>
-    <button class="tab" role="tab" data-tab="me" aria-selected="false">Me</button>
-  </div></nav>
+  <header class="appbar"><div class="wrap">
+    <img src="icon.svg" alt="">
+    <div class="abtitle" id="abtitle"></div>
+    <button class="lvlchip" id="lvlchip" data-tab="me" aria-label="Your level"></button>
+    <button class="avatar" id="avatar" data-tab="me" aria-label="Your profile"></button>
+  </div></header>
   <main class="wrap" id="main"></main>
   <div id="timer" class="timer" hidden role="timer" aria-live="off"></div>
+  <nav class="tabbar" aria-label="Sections"><div class="wrap" role="tablist">
+    <button class="tab" role="tab" data-tab="log" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 3 4 4.5 4 8.5A4 4 0 0 1 8 12c0-1.5.6-2.6 1.4-3.4C9.6 10 10.4 11 11.5 11 11 8 11 5.5 12 3z"/><path d="M6.5 14.5A6 6 0 1 0 17.5 14"/></svg>Today</button>
+    <button class="tab" role="tab" data-tab="board" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3a3 3 0 0 1-3 4M7 5H4a3 3 0 0 0 3 4"/></svg>Leaderboard</button>
+    <button class="tab" role="tab" data-tab="how" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>Exercises</button>
+    <button class="tab" role="tab" data-tab="me" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Me</button>
+  </div></nav>
+  <div id="toasts" aria-live="polite"></div>
 </div>
 
 <div id="setup" hidden class="wrap" style="padding-block:40px">
@@ -82,9 +89,9 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="install.js?v=7"></script>
-<script src="config.js?v=7"></script>
-<script src="plan.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="install.js?v=8"></script>
+<script src="config.js?v=8"></script>
+<script src="plan.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
