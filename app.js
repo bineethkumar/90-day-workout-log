@@ -220,7 +220,7 @@
           if (pend.profile) { prof = Object.assign(prof, pend.profile); dirty.profile = true; }
         }
       } catch (e) {}
-      cur = todayN();
+      cur = todayN(); lastToday = cur;
       render();
       if (dirty.days.size || dirty.weeks.size || dirty.profile) flush(); else setSave("saved");
     } catch (e) {
@@ -555,4 +555,20 @@
   });
   document.addEventListener("change", (e) => { if (e.target.dataset.f === "p" && e.target.dataset.k === "start_date") render(); });
   const ro = new ResizeObserver(() => { if (tab === "me") drawChart(); }); ro.observe(document.body);
+
+  // Roll over to the new day at midnight, or when the app comes back from the background.
+  let lastToday = null;
+  function checkDay() {
+    if (!prof) return;
+    const t = todayN();
+    if (lastToday === null) { lastToday = t; return; }
+    if (t !== lastToday) {
+      const wasOnToday = cur === lastToday;
+      lastToday = t;
+      if (wasOnToday && !(document.activeElement && document.activeElement.matches("input,textarea"))) { cur = t; render(); }
+      else renderTop();
+    }
+  }
+  setInterval(checkDay, 60000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkDay(); });
 })();
